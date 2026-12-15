@@ -1,5 +1,6 @@
 "use client";
 import { VersionButton } from "@/app/components/VersionButton";
+import { seedEmptyV1 } from "@/app/_versions/v1Samples";
 
 import {
   useEffect,
@@ -51,6 +52,15 @@ export type TaskHistoryEvent = {
  */
 
 export default function AtlasApp({scope}: {scope:string}) {
+  const [hasExamples, setHasExamples] = useState(false);
+  useEffect(() => {
+    try {
+      seedEmptyV1(scope);
+      setHasExamples(localStorage.getItem("atlas-v1:"+scope+":samples")==="added");
+    } catch {
+      console.warn("V1 sample data could not be loaded.");
+    }
+  }, [scope]);
   const [
     activePage,
     setActivePage,
@@ -766,7 +776,7 @@ export default function AtlasApp({scope}: {scope:string}) {
           </h1>
 
           <VersionButton />
-          <p className="mt-2 text-xs text-white/60">V1 · On this device only</p>
+          <p className="mt-2 text-xs text-white/60">V1 · On this device only{hasExamples && <span className="block text-[#9fb1ff]">Includes sample data</span>}</p>
           <nav className="mt-10 space-y-2">
             {[
               "Home",

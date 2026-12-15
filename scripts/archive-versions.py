@@ -49,9 +49,19 @@ for version in reversed(versions):
             return emitted[path]
         text = files[path]
         if legacy and path=="app/page.tsx":
-            text = text.replace("function AtlasApp()", "function AtlasApp({scope}: {scope:string})")
+            text = text.replace('"use client";','"use client";\nimport { seedEmptyV1 } from "@/app/_versions/v1Samples";')
+            text = text.replace("function AtlasApp() {", """function AtlasApp({scope}: {scope:string}) {
+  const [hasExamples, setHasExamples] = useState(false);
+  useEffect(() => {
+    try {
+      seedEmptyV1(scope);
+      setHasExamples(localStorage.getItem("atlas-v1:"+scope+":samples")==="added");
+    } catch {
+      console.warn("V1 sample data could not be loaded.");
+    }
+  }, [scope]);""")
             text = re.sub(r'"atlas-([a-z-]+)"',r'`atlas-v1:${scope}:\1`',text)
-            text = text.replace('<nav className="mt-10','<VersionButton />\n          <p className="mt-2 text-xs text-white/60">V1 · On this device only</p>\n          <nav className="mt-10')
+            text = text.replace('<nav className="mt-10','<VersionButton />\n          <p className="mt-2 text-xs text-white/60">V1 · On this device only{hasExamples && <span className="block text-[#9fb1ff]">Includes sample data</span>}</p>\n          <nav className="mt-10')
         if path=="app/components/Goals.tsx":
             text = text.replace("perform(action: () => Promise<void>)","perform(action: () => Promise<unknown>)")
         if not legacy and path=="app/page.tsx" and "<VersionButton" not in text:

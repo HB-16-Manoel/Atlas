@@ -257,15 +257,31 @@ try {
   await page.getByRole("navigation",{name:"Standby"}).getByRole("button",{name:"Settings"}).click();
   await page.getByRole("switch",{name:"Standby mode"}).click();
   await page.waitForURL(origin+"/versions/2.2.5");
+  await page.evaluate(id=>localStorage.setItem("atlas-v1:"+id+":tasks","[]"),userId);
   await openRelease("/versions/1.0.0");
   await page.getByText(/On this device only/).waitFor();
   assert.equal(await page.getByText("Existing task",{exact:true}).count(),0);
   const v1Key = "atlas-v1:"+userId+":tasks";
-  await page.waitForFunction(k=>localStorage.getItem(k)==="[]",v1Key);
+  await page.getByText("Includes sample data").waitFor();
+  await page.getByText("Finish the last three problems",{exact:true}).first().waitFor();
+  const examples=await page.evaluate(id=>["tasks","habits","journal","task-history"].map(k=>
+    JSON.parse(localStorage.getItem("atlas-v1:"+id+":"+k)).length),userId);
+  assert.deepEqual(examples.slice(0,3),[61,4,9]);
+  assert.ok(examples[3]>61);
+  await page.getByRole("button",{name:"Progress",exact:true}).click();
+  if(process.env.ATLAS_TEST_SCREENSHOTS)
+    await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/v1-progress.png"});
+  await page.evaluate(id=>["tasks","habits","journal","task-history"].forEach(k=>
+    localStorage.setItem("atlas-v1:"+id+":"+k,"[]")),userId);
+  await page.reload();
+  await badge.waitFor();
+  assert.equal(await page.evaluate(k=>localStorage.getItem(k),v1Key),"[]");
+  await page.evaluate(id=>localStorage.removeItem("atlas-v1:"+id+":samples"),userId);
   await page.evaluate(([k,date])=>localStorage.setItem(k,JSON.stringify([{id:4,text:"V1 local task",date,completed:false,order:0}])),[v1Key,today]);
   await page.reload();
   await page.getByText("V1 local task",{exact:true}).first().waitFor();
   assert.equal(tables.tasks.length,1);
+  assert.equal(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)).length,v1Key),1);
   await openRelease("/");
   await page.getByText("Existing task",{exact:true}).first().waitFor();
   assert.equal(await page.getByText("V1 local task",{exact:true}).count(),0);
