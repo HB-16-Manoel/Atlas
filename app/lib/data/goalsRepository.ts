@@ -53,11 +53,13 @@ export async function loadGoals(client: Client, userId: string): Promise<GoalSna
 
 export async function saveGoal(client: Client, userId: string, input: GoalInput, previous?: Goal) {
   if (!previous) {
-    const { error } = await client.from("goals").insert({ ...input, id: crypto.randomUUID(), user_id: userId });
+    const id = crypto.randomUUID();
+    const { error } = await client.from("goals").insert({ ...input, id, user_id: userId });
     check(error);
-    return;
+    return id;
   }
   await changeRecord(client, "goals", userId, previous, input);
+  return previous.id;
 }
 
 async function changeRecord(

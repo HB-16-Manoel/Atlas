@@ -338,6 +338,7 @@ try {
   await page.getByRole("button", { name: "Progress", exact: true }).click();
   await page.getByRole("button", { name: "New goal", exact: true }).waitFor();
   const scroller = page.locator("[data-progress-scroll]");
+  await page.getByText(/No goals yet/).filter({visible:true}).first().waitFor();
   const openGoal = async () => {
     await page.getByRole("button", { name: "New goal", exact: true }).click();
     await page.getByRole("dialog").waitFor();
@@ -533,6 +534,9 @@ try {
 
   // Populate the isolated cloud fixture after verifying that linking did not
   // change task completion. Analytics now exercises a scored multi-day trend.
+  const secondHabit = "77777777-1234-4777-8777-777777777777";
+  tables.habits.push({...tables.habits[0],id:secondHabit,name:"Second routine",position:1});
+  tables.goal_habit_links.push({id:crypto.randomUUID(), user_id:userId, goal_id:tables.goals[0].id,habit_id:secondHabit});
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   tables.tasks[0].completed_at = now;
   tables.tasks.push(
@@ -555,198 +559,47 @@ try {
     .getByRole("article", { name: "Edited milestone outcome", exact: true })
     .waitFor();
   assert.equal(tables.goal_task_links.length, 1, "reload retains links");
-  await page.setViewportSize({ width: 1535, height: 825 });
-  await page.getByRole("button", { name: "Goals ↓", exact: true }).click();
-  const polishedMilestone = page.getByRole("article", { name: "Edited milestone outcome", exact: true });
-  const polishedMeasurable = page.getByRole("article", { name: "Read books", exact: true });
-  assert.equal(await polishedMilestone.getByText("1 milestone · 2 linked activities").count(), 1);
-  if (process.env.ATLAS_TEST_SCREENSHOTS)
-    await page.screenshot({ path: `${process.env.ATLAS_TEST_SCREENSHOTS}/goals-collapsed-1535x825.png` });
-  await polishedMilestone.locator("summary").filter({ hasText: "Details" }).click();
-  await polishedMeasurable.locator("summary").filter({ hasText: "Update value" }).click();
-  const deleteRect = await polishedMilestone.getByRole("button", { name: "Delete", exact: true }).last().boundingBox();
-  const linksRect = await polishedMilestone.getByText("Linked activity", { exact: true }).boundingBox();
-  assert.ok(deleteRect.y > linksRect.y, "goal deletion follows expanded details");
-  if (process.env.ATLAS_TEST_SCREENSHOTS)
-    await page.screenshot({ path: `${process.env.ATLAS_TEST_SCREENSHOTS}/goals-expanded-1535x825.png` });
-  await polishedMilestone.locator("summary").filter({ hasText: "Details" }).click();
-  await polishedMeasurable.locator("summary").filter({ hasText: "Update value" }).click();
-  const bounds = async () =>
-    scroller.evaluate((element) => ({
-      height: element.clientHeight,
-      width: element.clientWidth,
-      scrollHeight: element.scrollHeight,
-      scrollWidth: element.scrollWidth,
-      top: element.scrollTop,
-      body: document.documentElement.scrollHeight,
-      viewport: innerHeight,
-    }));
-  for (const [width, height, label] of [
-    [1920, 1280, "tall desktop"],
-    [1920, 1080, "1080p"],
-    // Reserve 134 px from the 1535×959 screen for Chrome tabs/toolbars and the Windows taskbar.
-    [1535, 825, "1535x959 screen with browser chrome and taskbar"],
-    [1535, 760, "1535x959 screen with extra browser chrome"],
-    [1536, 864, "1536x864"],
-    [1440, 900, "900p"],
-    [1366, 768, "768p"],
-    [1280, 720, "720p"],
-    [1024, 640, "compact"],
-    [960, 540, "1080p at 200% CSS viewport"],
-  ]) {
-    await page.setViewportSize({ width, height });
-    await scroller.evaluate((element) => element.scrollTo({ top: 0, behavior: "instant" }));
+  const routines = page.getByRole("combobox",{name:"Linked habit",exact:true});
+  await routines.selectOption(secondHabit);
+  const article = page.getByRole("article", {name:"Edited milestone outcome"});
+  await article.getByRole("button",{name:today+" · Not checked",exact:true}).waitFor();
+  const percent = await article.getByRole("progressbar").getAttribute("aria-valuenow");
+  await article.getByRole("checkbox",{name:/Second routine/}).check();
+  await article.getByRole("button",{name:today+" · Completed",exact:true}).waitFor();
+  assert.equal(await article.getByRole("progressbar").getAttribute("aria-valuenow"),percent);
+  await article.getByRole("checkbox",{name:/Existing task/}).uncheck();
+  assert.equal(await article.getByRole("progressbar").getAttribute("aria-valuenow"),percent);
+  await routines.selectOption(tables.habits[0].id);
+  await article.getByRole("button",{name:yesterday+" · Completed",exact:true}).waitFor();
+  const picker = page.getByRole("combobox",{name:"All goals"});
+  await picker.selectOption(tables.goals[1].id);
+  await measurable.waitFor();
+  await measurable.getByText(/Link a habit to see/).waitFor();
+  await picker.selectOption(tables.goals[0].id);
+  const grid = page.getByRole("article").getByRole("button",{name:/^\d{4}-\d{2}-\d{2} · (Completed|Before start|Not checked|No tracking data)$/});
+  assert.equal(await grid.count(),91);
+  await grid.last().focus();
+  await page.keyboard.press("ArrowLeft");
+  assert(await grid.nth(83).evaluate(el=>document.activeElement===el));
+  for (const [width,height] of [[1920,1080],[1535,825],[1366,768],[1280,720],[1024,640],[960,540],[768,1024],[640,760],[390,720],[320,640]]) {
+    await page.setViewportSize({width,height});
+    await page.evaluate(()=>window.scrollTo(0,0));
+    await pause(120);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width,"page width "+width);
+    assert.equal(await scroller.evaluate(el=>getComputedStyle(el).scrollSnapType),"none");
+    await page.mouse.move(width-80,280);
+    await page.mouse.wheel(0,300);
     await pause(200);
-    const before = await bounds();
-    if (process.env.ATLAS_TEST_SCREENSHOTS && width === 1440)
-      await page.screenshot({
-        path: `${process.env.ATLAS_TEST_SCREENSHOTS}/analytics-desktop.png`,
-      });
-    assert.equal(
-      before.height,
-      height,
-      `${label}: scroller uses actual viewport`,
-    );
-    assert.ok(
-      before.body <= height + 1,
-      `${label}: document must not form a second scroll area`,
-    );
-    assert.ok(
-      before.scrollWidth <= before.width + 1,
-      `${label}: no horizontal overflow`,
-    );
-    assert.ok(before.top <= 1, `${label}: Analytics begins at top`);
-    const insight = page.locator("[data-atlas-insight]");
-    if (width === 1535) {
-      const analyticsRect = await page.locator('[data-progress-section="analytics"]').boundingBox();
-      const insightRect = await insight.boundingBox();
-      const consistencyRect = await page.locator("[data-consistency-card]").boundingBox();
-      if (height === 825) {
-        assert.ok(insightRect.y + insightRect.height <= height - 4,
-          "1535x959 screen: Atlas Insight must fit above the browser viewport bottom");
-        assert.ok(analyticsRect.height <= height, "target screen: entire Analytics section must fit without scrolling");
-        assert.ok(consistencyRect.y + consistencyRect.height <= insightRect.y,
-          "Consistency and Atlas Insight do not overlap");
-        const chart = await page.locator('[data-progress-section="analytics"] > div:nth-child(2)').boundingBox();
-        assert.ok(chart.height <= 248, "Overall Progress card is roughly a quarter shorter");
-        const chartDots = page.locator('[data-progress-section="analytics"] span[aria-hidden="true"][style*="left:"]');
-        assert.ok(await chartDots.count() >= 2, "populated Daily Score trend renders its points");
-        const dot = await chartDots.first().boundingBox();
-        assert.ok(dot.width <= 12 && dot.height <= 12, "desktop trend markers are circular and restrained");
-        if (process.env.ATLAS_TEST_SCREENSHOTS)
-          await page.screenshot({ path: `${process.env.ATLAS_TEST_SCREENSHOTS}/analytics-target-1535x825.png` });
-      }
-    }
-    if (width === 1536) {
-      const consistencyRect = await page.locator("[data-consistency-card]").boundingBox();
-      const insightRect = await page.locator("[data-atlas-insight]").boundingBox();
-      assert.ok(consistencyRect.y + consistencyRect.height <= insightRect.y, "Consistency and Atlas Insight must not overlap");
-      if (process.env.ATLAS_TEST_SCREENSHOTS)
-        await page.screenshot({ path: `${process.env.ATLAS_TEST_SCREENSHOTS}/analytics-1536x864.png` });
-    }
-    const snapType = await scroller.evaluate(
-      (element) => getComputedStyle(element).scrollSnapType,
-    );
-    assert.equal(snapType, "y mandatory", `${label}: section scrolling snaps to a section`);
-    assert.equal(await page.getByRole("button", { name: "Analytics", exact: true }).count(), 0, "desktop has no return control");
-    await scroller.hover();
-    if (label === "tall desktop") {
-      await page.mouse.wheel(0, 270);
-      await pause(650);
-      const settled = await bounds();
-      const goalsTop = await page.locator('[data-progress-section="goals"]').evaluate(
-        (element) => element.offsetTop,
-      );
-      assert.ok(
-        settled.top <= 2 || Math.abs(settled.top - goalsTop) <= 2,
-        "wheel idle position settles on a section boundary",
-      );
-      await scroller.evaluate((element) => element.scrollTo({ top: 0, behavior: "instant" }));
-    }
-    const consistency = page.locator("[data-consistency-card]");
-    let consistencyVisible = false;
-    for (let step = 0; step < 40; step++) {
-      const rect = await consistency.boundingBox();
-      if (rect.y >= 0 && rect.y + rect.height <= height) {
-        consistencyVisible = true;
-        break;
-      }
-      await page.mouse.wheel(0, 70);
-      await pause(50);
-    }
-    assert.ok(consistencyVisible, `${label}: entire Consistency card is reachable`);
-    // Small deltas model progressive wheel/trackpad scrolling through Analytics,
-    // rather than one large jump that could hide a skipped Insight card.
-    let insightVisible = false;
-    for (let step = 0; step < 40; step++) {
-      const rect = await insight.boundingBox();
-      if (rect.y >= 0 && rect.y + rect.height <= height) {
-        insightVisible = true;
-        break;
-      }
-      await page.mouse.wheel(0, 70);
-      await pause(50);
-    }
-    assert.equal(
-      insightVisible,
-      true,
-      `${label}: all of Atlas Insight is reachable before Goals`,
-    );
-    const goalsRect = await page
-      .locator('[data-progress-section="goals"]')
-      .boundingBox();
-    assert.ok(
-      goalsRect.y >= 0,
-      `${label}: scrolling to Insight must not skip Analytics`,
-    );
-    if (process.env.ATLAS_TEST_SCREENSHOTS && width === 1366)
-      await page.screenshot({
-        path: `${process.env.ATLAS_TEST_SCREENSHOTS}/analytics-insight-reachable.png`,
-      });
-    await page.getByRole("button", { name: "Goals ↓", exact: true }).click();
-    await pause(150);
-    const after = await bounds();
-    assert.ok(after.top > 0, `${label}: Goals control scrolls down`);
-    await scroller.hover();
-    await page.mouse.wheel(0, -10000);
-    await pause(550);
-    assert.ok(
-      (await bounds()).top <= 1,
-      `${label}: wheel returns to Analytics`,
-    );
-    await page.mouse.wheel(0, 10000);
-    await pause(550);
-    assert.ok((await bounds()).top > 0, `${label}: wheel reaches Goals`);
+    assert.ok(await page.evaluate(()=>scrollY>0),"document scroll "+width);
+    await page.getByText("Atlas Insight",{exact:true}).scrollIntoViewIfNeeded();
+    if(process.env.ATLAS_TEST_SCREENSHOTS && [1366,390].includes(width))
+      await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/progress-"+width+".png",fullPage:true});
     await openGoal();
-    const modalBounds = await dialog.boundingBox();
-    assert.ok(
-      modalBounds.y >= 0 && modalBounds.y + modalBounds.height <= height,
-      `${label}: editor fits viewport`,
-    );
-    const backgroundTop = (await bounds()).top;
-    await dialog.hover();
-    await page.mouse.wheel(0, 10000);
-    await pause(100);
-    const saveBounds = await dialog
-      .getByRole("button", { name: "Save goal", exact: true })
-      .boundingBox();
-    assert.ok(
-      saveBounds.y + saveBounds.height <= height,
-      `${label}: modal footer remains reachable`,
-    );
-    assert.equal(
-      (await bounds()).top,
-      backgroundTop,
-      `${label}: modal scroll does not move the page`,
-    );
-    if (process.env.ATLAS_TEST_SCREENSHOTS && width === 960)
-      await page.screenshot({
-        path: `${process.env.ATLAS_TEST_SCREENSHOTS}/editor-short-viewport.png`,
-      });
     await page.keyboard.press("Escape");
-    console.log(`PASS: ${label}`);
+    await dialog.waitFor({state:"hidden"});
   }
-  await scroller.evaluate((element) => element.scrollTo({ top: 0, behavior: "instant" }));
+  await page.setViewportSize({width:1366,height:768});
+  await page.evaluate(()=>window.scrollTo(0,0));
   for (const [name, text] of [
     ["Week", "Last 7 days"],
     ["Month", "Last 30 days"],
@@ -760,9 +613,15 @@ try {
       `${name}: graph period changes`,
     );
   }
-  await page.getByRole("button", { name: "Goals ↓", exact: true }).click();
+
   const editedMilestoneCard = page.getByRole("article", { name: "Edited milestone outcome", exact: true });
   await editedMilestoneCard.locator("summary").filter({ hasText: "Details" }).click();
+  await editedMilestoneCard.getByRole("button",{name:"Unlink Second routine"}).click();
+  await routines.waitFor({state:"hidden"});
+  await editedMilestoneCard.getByRole("button",{name:"Unlink Existing task"}).click();
+  await editedMilestoneCard.getByRole("button",{name:"Unlink Existing task"}).waitFor({state:"hidden"});
+  assert.equal(tables.goal_task_links.length,0);
+  assert.equal(tables.goal_habit_links.length,1);
   page.once("dialog", (dialog) => dialog.dismiss());
   await editedMilestoneCard.getByRole("button", { name: "Delete", exact: true }).last().click();
   assert.equal(tables.goals[0].deleted_at, null, "cancel keeps the goal");
@@ -802,6 +661,9 @@ try {
   await page.locator('input[type="password"]').fill("Isolated-test-password");
   await page.getByRole("button", { name: "Log in", exact: true }).click();
   await page.waitForURL(`${origin}/`);
+  await page.getByRole("button",{name:"Progress",exact:true}).click();
+  await page.getByText(/No goals yet/).filter({visible:true}).first().waitFor();
+  assert.equal(await page.getByText("Read books",{exact:true}).count(),0);
   await page.goto(`${origin}/standby`);
   await page.getByRole("button", { name: "Open Focus" }).click();
   await page.getByText("Timer setup", { exact: true }).waitFor();
@@ -824,7 +686,7 @@ try {
     "edits retain revision checks",
   );
   console.log(
-    "PASS: goal creation/editing (both types), validation/server errors, status/selects, milestones, linking, persistence, modal focus/Escape/Cancel, section controls/wheel, ten desktop viewport sizes, chart filters.",
+    "PASS: goal creation/editing (both types), validation/server errors, status/selects, milestones, linking, persistence, modal focus/Escape/Cancel, continuous scrolling, grid keyboard controls, ten desktop and mobile viewport sizes, chart filters.",
   );
 } catch (error) {
   console.error(

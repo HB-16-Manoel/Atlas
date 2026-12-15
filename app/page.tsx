@@ -480,9 +480,7 @@ export default function AtlasApp() {
           className={`min-w-0 flex-1 ${
             activePage === "Home"
               ? "px-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-4 sm:px-5 md:px-10 md:py-4"
-              : activePage === "Progress"
-                ? "px-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-4 sm:px-5 md:h-dvh md:min-h-0 md:flex-none md:overflow-hidden md:p-0"
-                : "px-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-4 sm:px-5 md:p-10"
+              : "px-4 pb-[calc(env(safe-area-inset-bottom)+6rem)] pt-4 sm:px-5 md:p-10"
           }`}
         >
 
@@ -553,6 +551,12 @@ export default function AtlasApp() {
           {activePage ===
             "Progress" && (
             <Progress
+              taskHistory={taskHistory}
+              toggleTask={id => setTasks(items => items.map(t => t.id === id ? {...t, completed: !t.completed} : t))}
+              toggleHabit={(id,date) => setHabits(items => items.map(h => h.id !== id || h.createdAt > date ? h : {
+                ...h, completedDates: h.completedDates.includes(date)
+                  ? h.completedDates.filter(d => d !== date) : [...h.completedDates,date],
+              }))}
               tasks={
                 tasks
               }

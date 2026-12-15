@@ -1,6 +1,8 @@
 "use client";
 
 import { useRef, useState } from "react";
+import type { Day } from "../lib/progressHistory";
+import css from "./progress.module.css";
 import type { Habit, Task } from "./Planning";
 import { useGoals } from "../hooks/useGoals";
 import { goalProgress } from "../lib/data/goalProgress";
@@ -22,13 +24,18 @@ import GoalEditor, {
 export default function Goals({
   tasks,
   habits,
-  onAnalytics,
+  days, toggleTask, toggleHabit,
 }: {
   tasks: Task[];
   habits: Habit[];
-  onAnalytics: () => void;
+  days: Day[];
+  toggleTask: (id:number)=>void;
+  toggleHabit: (id:number,date:string)=>void;
 }) {
   const { snapshot, loading, error, userId, client, refresh } = useGoals();
+  const [selected, select] = useState("");
+  const current = snapshot.goals.find(g=>g.id===selected) ?? snapshot.goals[0];
+  const today = days[days.length-1].key;
   const [editor, setEditor] = useState<{ goal?: Goal } | null>(null);
   const [milestoneTitle, setMilestoneTitle] = useState<Record<string, string>>(
     {},
@@ -43,7 +50,7 @@ export default function Goals({
     setEditor({ goal });
   }
 
-  async function perform(action: () => Promise<void>) {
+  async function perform(action: () => Promise<unknown>) {
     if (!userId || mutationRef.current) return;
     mutationRef.current = true;
     setBusy(true);
@@ -69,7 +76,8 @@ export default function Goals({
     mutationRef.current = true;
     setBusy(true);
     try {
-      await saveGoal(client, userId, input, editor.goal);
+      const id = await saveGoal(client, userId, input, editor.goal);
+      select(id);
       await refresh();
       setEditor(null);
     } finally {
@@ -82,7 +90,7 @@ export default function Goals({
   const activeHabits = habits.filter((habit) => habit.cloudId);
 
   return (
-    <div className="space-y-5 pb-24 md:pb-4">
+    <div className="space-y-4 min-w-0">
       <div className="flex items-center justify-between gap-3">
         <div>
           <p className="text-sm text-white/35 md:text-white/55">Your outcomes and next steps</p>
@@ -91,9 +99,6 @@ export default function Goals({
           </h2>
         </div>
         <div className="flex gap-2 md:items-center">
-          <button type="button" className={`${buttonClass} md:hidden`} onClick={onAnalytics}>
-            Analytics ↑
-          </button>
           {userId && (
             <button
               type="button"
@@ -142,7 +147,12 @@ export default function Goals({
               <span className="hidden md:inline">No goals yet. Create one to track an outcome.</span>
             </p>
           )}
-          {snapshot.goals.map((goal) => {
+          {current && <label className={css.selector}>All goals
+            <select value={current.id} onChange={e=>select(e.target.value)}>
+              {snapshot.goals.map(g=><option key={g.id} value={g.id}>{g.title} · {g.status}</option>)}
+            </select>
+          </label>}
+          {snapshot.goals.filter(g=>g.id===current?.id).map((goal) => {
             const milestones = snapshot.milestones.filter(
               (item) => item.goal_id === goal.id,
             );
@@ -153,12 +163,16 @@ export default function Goals({
             const linkedHabits = snapshot.habitLinks.filter(
               (item) => item.goal_id === goal.id,
             );
+            const supporting = activeTasks.filter(t=>linkedTasks.some(l=>l.task_id===t.cloudId));
+            const routines = activeHabits.filter(h=>linkedHabits.some(l=>l.habit_id===h.cloudId));
+            const next = milestones.find(m=>!m.completed_at);
             return (
               <article
                 key={goal.id}
                 aria-label={goal.title}
                 className="min-w-0 rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 md:p-5"
               >
+                <div className={css.pair}><div>
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
                     <h3 className="break-words text-lg font-medium">
@@ -170,7 +184,7 @@ export default function Goals({
                         : "Measurable"}
                       {goal.target_date
                         ? ` · Due ${goal.target_date}`
-                        : " · No deadline"}
+                        : ""}
                     </p>
                   </div>
                   <span className="rounded-md bg-white/[0.05] px-2 py-1 text-xs text-white/60 md:text-white/75">
@@ -220,6 +234,22 @@ export default function Goals({
                     }
                   />
                 )}
+                {goal.kind==="milestone" && goal.status!=="completed" && <p className="mt-3 text-sm text-white/70">
+                  {next ? "Next milestone · "+next.title : !milestones.length ? "No milestones yet." : "All milestones complete."}
+                </p>}
+                </div>
+                <div className={css.support}><h4>Linked tasks and habits</h4>
+                  {!supporting.length && !routines.length && <p>Link work in Details to see it here.</p>}
+                  {supporting.map(t=><label key={t.cloudId}>
+                    <input type="checkbox" checked={t.completed} onChange={()=>toggleTask(t.id)}/>
+                    <span>{t.text}<small>Task · {t.date}</small></span>
+                  </label>)}
+                  {routines.map(h=><label key={h.cloudId}>
+                    <input type="checkbox" disabled={h.createdAt>today} checked={h.completedDates.includes(today)} onChange={()=>toggleHabit(h.id,today)}/>
+                    <span>{h.name}<small>Habit · Today</small></span>
+                  </label>)}
+                  <p>Goal progress comes from {goal.kind==="milestone"?"completed milestones":"the measured value"}.</p>
+                </div></div>
                 <details className="group mt-4 border-t border-white/[0.07] pt-3">
                   <summary className="w-fit cursor-pointer rounded-md py-2 text-sm text-white/55 hover:text-white/80 focus-visible:outline-2 focus-visible:outline-[#7892FF] md:inline-flex md:min-h-9 md:items-center md:gap-2 md:rounded-lg md:border md:border-white/[0.08] md:bg-white/[0.035] md:px-3 md:text-white/70 md:transition-colors md:hover:border-white/[0.16] md:hover:bg-white/[0.07] md:hover:text-white/95 md:group-open:border-[#7892FF]/25 md:group-open:text-white/90 md:[&::-webkit-details-marker]:hidden">
                     Details{" "}
@@ -377,6 +407,7 @@ export default function Goals({
                     </div>
                   </div>
                 </details>
+                <HabitCalendar habits={routines} days={days}/>
               </article>
             );
           })}
@@ -661,4 +692,44 @@ function MeasurableUpdate({
       </form>
     </details>
   );
+}
+
+function HabitCalendar({ habits, days }: { habits: Habit[]; days: Day[] }) {
+  const [id,select]=useState("");
+  const habit=habits.find(h=>h.cloudId===id) ?? habits[0];
+  const [selected,setSelected]=useState(days.length-1);
+  if (!habit) return <p className="mt-4 border-t border-white/10 pt-4 text-sm text-white/60">Link a habit to see its 13-week history.</p>;
+  const cells=days.map(day=>{
+    const state=day.key<habit.createdAt ? "Before start" : habit.completedDates.includes(day.key)
+      ? "Completed" : day.score===null ? "No tracking data" : "Not checked";
+    return {state, label:day.key+" · "+state};
+  });
+  return <section className={css.calendar}>
+    <div className={css.row}><h4>Habit history · 13 weeks</h4>
+      {habits.length>1 ? <select aria-label="Linked habit" value={habit.cloudId} onChange={e=>select(e.target.value)}>
+        {habits.map(h=><option key={h.cloudId} value={h.cloudId}>{h.name}</option>)}
+      </select> : <span>{habit.name}</span>}
+    </div>
+    <p>{days[0].key} – {days[days.length-1].key}</p>
+    <div className={css.history}>
+      <div className={css.squares}>
+        {cells.map(({label,state},i)=><button type="button" key={days[i].key} aria-label={label} title={label}
+          data-state={state} tabIndex={i===selected?0:-1} aria-pressed={i===selected}
+          onClick={()=>setSelected(i)} onFocus={()=>setSelected(i)}
+          onKeyDown={e=>{
+            const delta:Record<string,number>={ArrowUp:-1,ArrowDown:1,ArrowLeft:-7,ArrowRight:7,Home:-i,End:90-i};
+            if(e.key in delta){
+              e.preventDefault();
+              const target=e.currentTarget.parentElement?.children[i+delta[e.key]];
+              if(target instanceof HTMLButtonElement)target.focus();
+            }
+          }}/>)}
+      </div>
+      <div><output>{cells[selected].label}</output>
+        <p>Read down each week, oldest to newest. Use arrow keys or tap a day.</p>
+        <div className={css.key}>{["Completed","Not checked","No tracking data","Before start"].map(state=><span key={state}><i data-state={state}/>{state}</span>)}</div>
+        <p>Not checked means other activity was recorded that day or a check-in was undone.</p>
+      </div>
+    </div>
+  </section>;
 }
