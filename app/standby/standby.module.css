@@ -261,3 +261,25 @@
 .studio .studioLinks a{min-height:38px}
 }
 @media(max-height:470px){.studio .studioBanner{display:none}.shell[data-studio=true] .header{max-height:54px;overflow:auto}}
+/* Match regular Atlas Settings geometry, including the desktop sidebar. */
+.main:has(.settings) {
+  padding: 0 1rem 2rem;
+}
+.header[data-section=Settings] {
+  height: calc(83px + env(safe-area-inset-top));
+  min-height: 0;
+  margin-bottom: 0;
+}
+.header[data-section=Settings] h1 { font-size: 1.5rem; }
+@media (max-width:640px) {
+  .header[data-section=Settings] { height: calc(31px + env(safe-area-inset-top)); }
+  .header[data-section=Settings] h1 { font-size: 1.125rem; }
+}
+@media (min-width:640px) {
+  .main:has(.settings) { padding-inline: 1.25rem; }
+}
+@media (min-width:768px) {
+  .main:has(.settings) { padding-inline: calc(13rem + 2.5rem) 2.5rem; }
+  .header[data-section=Settings] { height: 66px; }
+  .header[data-section=Settings] h1 { font-size: 1.875rem; }
+}

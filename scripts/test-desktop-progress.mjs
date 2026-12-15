@@ -316,10 +316,13 @@ try {
     }
     checkFrame();
   });
+  const switchPosition = await standbySwitch.boundingBox();
   await standbySwitch.press("Space");
   await page.locator('[role="switch"][aria-checked="false"]').first().waitFor();
+  assert.deepEqual(await standbySwitch.boundingBox(), switchPosition);
   await standbySwitch.press("Space");
   await page.locator('[role="switch"][aria-checked="true"]').first().waitFor();
+  assert.deepEqual(await standbySwitch.boundingBox(), switchPosition);
   await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
   await standbySwitch.press("Space");
   await page.waitForURL(`${origin}/`);
