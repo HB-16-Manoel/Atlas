@@ -13,13 +13,23 @@ import { activeSession, displayTime, parseMinutes, phaseMessage, duration, elaps
 import styles from "./standby.module.css";
 
 type Section = "Dashboard" | "Focus" | "Studio" | "Settings";
-const navigation = [
-  { name: "Dashboard", icon: "▦" },
-  { name: "Focus", icon: "◷" },
-  { name: "Studio", icon: "⌘" },
-] as const;
-
-
+const navigation = ["Dashboard", "Focus", "Studio"] as const;
+const paths = {
+  Dashboard: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18M10 10v11",
+  Focus: "M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 13l4-4M10 1h4M19 6l1.5-1.5",
+  Studio: "M7 6l-5 6 5 6M17 6l5 6-5 6M14 4l-4 16",
+  Settings: "M4 7h8m6 0h2M4 17h2m6 0h8M18 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM12 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+  Expand: "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",
+  Open: "M5 19 18 6M7 6h11v11",
+  Play: "M7 4.5 19 12 7 19.5Z",
+  Cloud: "M6 19a4.5 4.5 0 0 1-.7-9 7 7 0 0 1 13.5 1A4 4 0 0 1 18 19Z",
+  Monte: "M2 19 10 5l5 9 3-5 5 10ZM7 10l3 2 3-2",
+  Scribble: "M4 20l1-5L17 3l4 4L9 19ZM14 6l4 4",
+  School: "M2 9l10-5 10 5-10 5ZM6 12v5q6 5 12 0v-5M22 9v7",
+};
+function Icon({name}: {name: keyof typeof paths}) {
+  return <svg className={styles.icon} aria-hidden="true" viewBox="0 0 24 24" fill={name==="Play"?"currentColor":"none"} stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;
+}
 
 function readLocal<T,>(key: string, fallback: T): T {
   try {
@@ -160,7 +170,7 @@ function Focus({ requested, timer, save, tasks, linked, link }: {
       <button onClick={() => setImmersive(false)}>Exit immersive</button>
     </div> : <div className={styles.actions} aria-label="Timer view">
       <button aria-pressed="true">Standard</button>
-      <button aria-label="Immersive" disabled={invalid} onClick={() => { setImmersive(true); setRevealed(false); }}>Immersive ↗</button>
+      <button aria-label="Immersive" disabled={invalid} onClick={() => { setImmersive(true); setRevealed(false); }}>Immersive <Icon name="Open"/></button>
     </div>}
     <div className={styles.focusGrid}>
       <div className={styles.panel}>
@@ -296,7 +306,7 @@ function Weather({ storageKey }: { storageKey: string }) {
     return ()=>{clearInterval(interval);controller.abort();};
   },[city]);
   return <div className={styles.weather}>
-    <button onClick={()=>picker.current?.showModal()}>☁ {city ? report || "Checking weather…" : "Set weather city"}</button>
+    <button onClick={()=>picker.current?.showModal()}><Icon name="Cloud"/> {city ? report || "Checking weather…" : "Set weather city"}</button>
     <dialog ref={picker} className={styles.confirm}>
       <form method="dialog" onSubmit={e=>{
         const next=String(new FormData(e.currentTarget).get("city")??"").trim();
@@ -331,12 +341,12 @@ function Studio({ storageKey, onStorageError }: { storageKey: string; onStorageE
     return () => controller.abort();
   }, [id]);
 
-  return <section aria-label="Studio">
+  return <section className={styles.studio} aria-label="Studio">
     <div className={styles.projects}>{projects.map(item=><button key={item.id} aria-pressed={id===item.id} onClick={()=>{
       if(item.id===id)return;
       setCommit(null);select(item.id);
       if(!writeLocal(storageKey+":project",item.id))onStorageError();
-    }}><span aria-hidden="true">{item.name[0]}</span>{item.name}</button>)}</div>
+    }}><span aria-hidden="true">{item.id==="Atlas"?<Image src="/atlas-icon-512.png" alt="" width={24} height={24}/>:<Icon name={item.id==="Monte"?"Monte":item.id==="Scribble"?"Scribble":"School"}/>}</span>{item.name}</button>)}</div>
     <div className={styles.studioBanner}>
       <div><h2>{project.name}</h2><p className={styles.muted}>{project.description}</p>
         {id === "Atlas" && commit && commit !== "error" && <p className={styles.eyebrow}>{commit.branch}</p>}
@@ -351,7 +361,7 @@ function Studio({ storageKey, onStorageError }: { storageKey: string; onStorageE
             <p className={styles.commitMessage}>{entry.message.split("\n")[0]}</p>
             <a href={repo+"/commit/"+entry.sha}>{entry.sha.slice(0,7)} · {new Date(entry.date).toLocaleString()}</a>
           </div>)}
-        {project.href && <div className={styles.entry}><h2>Deployment</h2><Link href="/">Open Atlas ↗</Link></div>}
+        {project.href && <div className={styles.entry}><h2>Deployment</h2><Link href="/">Open Atlas <Icon name="Open"/></Link></div>}
       </article>
       <div className={styles.panel}>
         <ProjectNotes key={id} noteKey={`${storageKey}:studio:${id}:notes`}
@@ -360,8 +370,8 @@ function Studio({ storageKey, onStorageError }: { storageKey: string; onStorageE
       </div>
     </div>
     <div className={styles.studioLinks}>
-      <a href={repo}>GitHub ↗</a>
-      {project.href && <Link href={project.href}>Open project ↗</Link>}
+      <a href={repo}>GitHub <Icon name="Open"/></a>
+      {project.href && <Link href={project.href}>Open project <Icon name="Open"/></Link>}
     </div>
   </section>;
 }
@@ -430,7 +440,10 @@ function ProjectNotes({ noteKey, legacyKey, onStorageError }: {
 function AccountWorkspace({ accountId }: { accountId: string }) {
   const data = useAtlasData();
   const key = `atlas-standby-v1:${accountId}`;
-  const [section, setSection] = useState<Section>("Dashboard");
+  const [section, setSection] = useState<Section>(() => typeof window !== "undefined" && location.hash === "#settings" ? "Settings" : "Dashboard");
+  useEffect(() => {
+    if (location.hash === "#settings") history.replaceState(history.state, "", location.pathname + location.search);
+  }, []);
   const [timer, setTimer] = useState(() => recover(readLocal(`${key}:timer`, initialTimer) ?? initialTimer, Date.now()));
   const [linked, setLinked] = useState(() => readLocal(`${key}:task`, ""));
   const [storageError, setStorageError] = useState(false);
@@ -505,19 +518,19 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
   const holiday = ({"10-31":"Halloween","12-25":"Christmas Day","01-01":"New Year’s Day","12-31":"New Year’s Eve"} as Record<string,string>)[todayKey.slice(5)];
   const dayEvents = ready ? getUpcomingEvents(data.events,now,undefined,Infinity).filter(item=>item.date===todayKey):[];
   const next = dayEvents.find(item=>item.event.time && new Date(item.date+"T"+item.event.time)>=now);
-  return <div className={styles.shell} data-dim={dim}>
+  return <div className={styles.shell} data-dim={dim} data-studio={section==="Studio"}>
     <nav className={styles.rail} aria-label="Standby">
       <div className={styles.brand}>
         <Image src="/atlas-icon-512.png" alt="" width={40} height={40} />
         <div><strong>ATLAS</strong><span>Standby</span></div>
       </div>
-      <div className={styles.modes}>{navigation.map(({ name, icon }) =>
+      <div className={styles.modes}>{navigation.map((name) =>
         <button key={name} aria-current={section === name ? "page" : undefined}
           onClick={() => {setRequested("");setSection(name);}}>
-          <span className={styles.navIcon} aria-hidden="true">{icon}</span><span>{name}</span>
+          <Icon name={name}/><span>{name}</span>
         </button>)}</div>
       <button className={styles.gear} aria-label="Settings" aria-current={section === "Settings" ? "page" : undefined}
-        onClick={() => {setRequested("");setSection("Settings");}}>☷ Settings</button>
+        onClick={() => {setRequested("");setSection("Settings");}}><Icon name="Settings"/> Settings</button>
     </nav>
     <main className={styles.main}>
       <header className={styles.header} data-section={section}><h1>{section}</h1>
@@ -543,9 +556,9 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
           <div className={styles.readout}>
             {active ? <TimerFace timer={{...timer,face:"Digital"}}/> : <time dateTime={now.toISOString()}>{clock}</time>}
             <div className={styles.actions}>
-              <button className={styles.primary} onClick={()=>saveTimer(toggleTimer(timer,Date.now()))}>{active ? timer.started!==null?"Pause":timer.finished?"Start":"Resume":"▶  Start focus"}</button>
-              <button aria-label="Open Focus" onClick={()=>setSection("Focus")}>{active?"Open Focus ↗":"↗"}</button>
-              {active?<span>{clock}</span>:<button aria-label="Expand clock" onClick={()=>expanded.current?.showModal()}>⛶</button>}
+              <button className={styles.primary} onClick={()=>saveTimer(toggleTimer(timer,Date.now()))}>{active ? timer.started!==null?"Pause":timer.finished?"Start":"Resume":<><Icon name="Play"/> Start focus</>}</button>
+              <button aria-label="Open Focus" onClick={()=>setSection("Focus")}>{active && "Open Focus "}<Icon name="Open"/></button>
+              {active?<span>{clock}</span>:<button aria-label="Expand clock" onClick={()=>expanded.current?.showModal()}><Icon name="Expand"/></button>}
             </div>
             <dialog ref={expanded} className={styles.fullClock}><button aria-label="Close clock" onClick={()=>expanded.current?.close()}>{clock}</button></dialog>
           </div>
@@ -581,7 +594,7 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
                 if(!activeSession(timer)||!visibleLink) saveLink(task.cloudId!);
                 else if(visibleLink!==task.cloudId){setRequested(task.cloudId!);}
                 setSection("Focus");
-              }}>▶</button>}
+              }}><Icon name="Play"/></button>}
             </div>)}
           </div></section>
             <section className={styles.panel}><h2>Upcoming events</h2>

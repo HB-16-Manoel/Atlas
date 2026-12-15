@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "./AuthProvider";
 import type { AtlasSyncStatus } from "../hooks/useAtlasData";
@@ -20,7 +19,6 @@ export default function Settings({
   syncMessage,
   standby = false,
 }: SettingsProps) {
-  const router = useRouter();
   const { user, loading, signOut } = useAuth();
   const supabase = useMemo(() => createClient(), []);
   const [signingOut, setSigningOut] = useState(false);
@@ -90,7 +88,7 @@ export default function Settings({
         </div>
         <button type="button" role="switch" aria-checked={standby}
           aria-labelledby="standby-setting" aria-describedby="standby-description"
-          onClick={() => router.push(standby ? "/" : "/standby")}
+          onClick={() => window.location.assign(standby ? "/#settings" : "/standby#settings")}
           className="group grid min-h-11 min-w-14 shrink-0 cursor-pointer place-items-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8EA4FF]">
           <span className={`relative block h-7 w-12 rounded-full transition-colors motion-reduce:transition-none ${standby ? "bg-[#5B7CFF]" : "bg-[#383D50]"}`}>
             <span className={`absolute top-1 left-1 size-5 rounded-full bg-white shadow-sm transition-transform motion-reduce:transition-none ${standby ? "translate-x-5" : ""}`} />

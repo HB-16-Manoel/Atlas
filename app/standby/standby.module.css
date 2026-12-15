@@ -233,3 +233,31 @@
 .entry .taskRow{min-height:46px}
 .notes{min-height:clamp(150px,23vh,260px)}
 @media(max-width:899px){.studioGrid .panel+.panel{border:0;padding:0}}
+.icon{display:inline-block;width:19px;height:19px;vertical-align:-4px;flex:none}
+.rail [aria-current] .icon{color:#86a3ff}
+.taskRow .icon,.readout .primary .icon{width:16px;height:16px;vertical-align:-2px}
+.projects span{background:none;color:#aac0ff}
+.shell[data-studio=true]{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.shell[data-studio=true] .rail{flex:none}
+.shell[data-studio=true] .main,.studio{display:flex;flex-direction:column;min-height:0;flex:1}
+.shell[data-studio=true] .main{width:100%;margin:0;padding-block:10px}
+.studio .studioGrid{min-height:0;flex:1;grid-template-rows:minmax(0,1fr)}
+.studioGrid>.panel{overflow:auto;overscroll-behavior:contain;min-height:0;padding-block:8px;scrollbar-width:thin}
+.studio .notes{min-height:70px;height:clamp(70px,17dvh,210px);resize:none}
+.studio .studioBanner{padding-block:8px;margin:0}
+.studio .studioLinks{margin-top:6px}
+.studio .projects{flex-wrap:nowrap;overflow-x:auto;flex:none;padding-bottom:6px}
+.projects button{white-space:nowrap;display:flex;align-items:center}
+.studio .entry{margin-top:8px;padding-top:6px}
+@media(max-width:899px){
+.studio .studioGrid{display:block;overflow:auto;overscroll-behavior:contain}
+.studio .studioGrid>.panel{overflow:visible}
+}
+@media(max-height:680px){
+.studioBanner p{display:none}
+.shell[data-studio=true] .header{min-height:0;margin:0}
+.studio .studioBanner h2{font-size:18px}
+.studio .projects button{padding-block:6px}
+.studio .studioLinks a{min-height:38px}
+}
+@media(max-height:470px){.studio .studioBanner{display:none}.shell[data-studio=true] .header{max-height:54px;overflow:auto}}

@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  useState,
+  useState, useEffect,
 } from "react";
 
 import Image from "next/image";
@@ -393,6 +393,15 @@ export default function AtlasApp() {
   ] = useState(
     "Home"
   );
+
+  useEffect(() => {
+    if (location.hash !== "#settings") return;
+    const frame = requestAnimationFrame(() => {
+      setActivePage("Settings");
+      history.replaceState(history.state, "", location.pathname + location.search);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   const {
     tasks,

@@ -304,6 +304,11 @@ try {
   const standbySwitch = page.getByRole("switch", { name: "Standby mode" });
   assert.equal(await standbySwitch.getAttribute("aria-checked"), "true");
   await standbySwitch.press("Space");
+  await page.locator('[role="switch"][aria-checked="false"]').first().waitFor();
+  await standbySwitch.press("Space");
+  await page.locator('[role="switch"][aria-checked="true"]').first().waitFor();
+  await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
+  await standbySwitch.press("Space");
   await page.waitForURL(`${origin}/`);
   await page.setViewportSize({ width: 1440, height: 900 });
   console.log("PASS: Standby route, task/habit writes, score, timer recovery and notes");
