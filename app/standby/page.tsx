@@ -4,6 +4,8 @@ import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../components/AuthProvider";
+import SettingsIcon from "../components/SettingsIcon";
+import { useSettingsTarget } from "../components/SettingsTarget";
 import Settings from "../components/Settings";
 import type { Task } from "../components/Planning";
 import { useAtlasData } from "../hooks/useAtlasData";
@@ -18,7 +20,6 @@ const paths = {
   Dashboard: "M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2ZM3 10h18M10 10v11",
   Focus: "M21 13a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM12 13l4-4M10 1h4M19 6l1.5-1.5",
   Studio: "M7 6l-5 6 5 6M17 6l5 6-5 6M14 4l-4 16",
-  Settings: "M4 7h8m6 0h2M4 17h2m6 0h8M18 7a3 3 0 1 1-6 0 3 3 0 0 1 6 0ZM12 17a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
   Expand: "M4 9V4h5m6 0h5v5M4 15v5h5m6 0h5v-5",
   Open: "M5 19 18 6M7 6h11v11",
   Play: "M7 4.5 19 12 7 19.5Z",
@@ -440,10 +441,13 @@ function ProjectNotes({ noteKey, legacyKey, onStorageError }: {
 function AccountWorkspace({ accountId }: { accountId: string }) {
   const data = useAtlasData();
   const key = `atlas-standby-v1:${accountId}`;
-  const [section, setSection] = useState<Section>(() => typeof window !== "undefined" && location.hash === "#settings" ? "Settings" : "Dashboard");
-  useEffect(() => {
-    if (location.hash === "#settings") history.replaceState(history.state, "", location.pathname + location.search);
-  }, []);
+  const [selected, select] = useState<Section>("Dashboard");
+  const { keepSettings, setKeepSettings } = useSettingsTarget();
+  const section = keepSettings ? "Settings" : selected;
+  function setSection(next: Section) {
+    setKeepSettings(false);
+    select(next);
+  }
   const [timer, setTimer] = useState(() => recover(readLocal(`${key}:timer`, initialTimer) ?? initialTimer, Date.now()));
   const [linked, setLinked] = useState(() => readLocal(`${key}:task`, ""));
   const [storageError, setStorageError] = useState(false);
@@ -530,7 +534,7 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
           <Icon name={name}/><span>{name}</span>
         </button>)}</div>
       <button className={styles.gear} aria-label="Settings" aria-current={section === "Settings" ? "page" : undefined}
-        onClick={() => {setRequested("");setSection("Settings");}}><Icon name="Settings"/> Settings</button>
+        onClick={() => {setRequested("");setSection("Settings");}}><SettingsIcon /> Settings</button>
     </nav>
     <main className={styles.main}>
       <header className={styles.header} data-section={section}><h1>{section}</h1>
@@ -545,7 +549,7 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
           </div>}
       </header>
       {storageError && <p role="alert">Device storage is unavailable. Recent timer or draft changes may be lost on reload.</p>}
-      {data.dataLoading && <p role="status">Loading Atlas account data…</p>}
+      {section !== "Settings" && data.dataLoading && <p role="status">Loading Atlas account data…</p>}
       {(data.dataError || data.syncStatus === "error" || data.syncStatus === "conflict") &&
         <div role="alert" className={styles.actions}>
           <p>{data.dataError || data.syncMessage || "Atlas could not sync."}</p>

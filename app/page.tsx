@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  useState, useEffect,
+  useState,
 } from "react";
 
 import Image from "next/image";
@@ -13,6 +13,8 @@ import Journal from "./components/Journal";
 import Planning from "./components/Planning";
 
 import Progress from "./components/Progress";
+import SettingsIcon from "./components/SettingsIcon";
+import { useSettingsTarget } from "./components/SettingsTarget";
 import Settings from "./components/Settings";
 import { useAtlasData } from "./hooks/useAtlasData";
 import { version } from "../package.json";
@@ -265,23 +267,7 @@ function DesktopNavIcon({
     );
   }
 
-  return (
-    <svg
-      aria-hidden="true"
-      className="h-5 w-5"
-      fill="none"
-      viewBox="0 0 24 24"
-      stroke="currentColor"
-      strokeWidth="1.8"
-    >
-      <circle cx="12" cy="12" r="3" />
-      <path
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21H9.6v-.09A1.7 1.7 0 0 0 8.5 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3V9.6h.09A1.7 1.7 0 0 0 4.6 8.5a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v.09A1.7 1.7 0 0 0 15.5 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 .6 1 1.7 1.7 0 0 0 1.1.4H21v4h-.09A1.7 1.7 0 0 0 19.4 15Z"
-      />
-    </svg>
-  );
+  return <SettingsIcon />;
 }
 
 function DesktopNavItem({
@@ -387,21 +373,13 @@ function DesktopSidebar({
  */
 
 export default function AtlasApp() {
-  const [
-    activePage,
-    setActivePage,
-  ] = useState(
-    "Home"
-  );
-
-  useEffect(() => {
-    if (location.hash !== "#settings") return;
-    const frame = requestAnimationFrame(() => {
-      setActivePage("Settings");
-      history.replaceState(history.state, "", location.pathname + location.search);
-    });
-    return () => cancelAnimationFrame(frame);
-  }, []);
+  const [selected, select] = useState("Home");
+  const { keepSettings, setKeepSettings } = useSettingsTarget();
+  const activePage = keepSettings ? "Settings" : selected;
+  function setActivePage(page: string) {
+    setKeepSettings(false);
+    select(page);
+  }
 
   const {
     tasks,
@@ -421,7 +399,7 @@ export default function AtlasApp() {
     retry,
   } = useAtlasData();
 
-  if (dataLoading) {
+  if (dataLoading && activePage !== "Settings") {
     return (
       <main className="flex min-h-dvh items-center justify-center bg-[#11131D] text-white">
         <p className="text-sm text-white/45">Loading Atlas…</p>
@@ -494,25 +472,7 @@ export default function AtlasApp() {
                   : "text-white/55 hover:bg-white/5 hover:text-white"
               }`}
             >
-              <svg
-                aria-hidden="true"
-                className="h-5 w-5"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth="1.8"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z"
-                />
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  d="M19.4 15a1.7 1.7 0 0 0 .34 1.88l.06.06-2.83 2.83-.06-.06A1.7 1.7 0 0 0 15 19.4a1.7 1.7 0 0 0-1 .6 1.7 1.7 0 0 0-.4 1.1V21H9.6v-.09A1.7 1.7 0 0 0 8.5 19.4a1.7 1.7 0 0 0-1.88.34l-.06.06-2.83-2.83.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-.6-1 1.7 1.7 0 0 0-1.1-.4H3V9.6h.09A1.7 1.7 0 0 0 4.6 8.5a1.7 1.7 0 0 0-.34-1.88l-.06-.06 2.83-2.83.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-.6 1.7 1.7 0 0 0 .4-1.1V3h4v.09A1.7 1.7 0 0 0 15.5 4.6a1.7 1.7 0 0 0 1.88-.34l.06-.06 2.83 2.83-.06.06A1.7 1.7 0 0 0 19.4 9a1.7 1.7 0 0 0 .6 1 1.7 1.7 0 0 0 1.1.4H21v4h-.09A1.7 1.7 0 0 0 19.4 15Z"
-                />
-              </svg>
+              <SettingsIcon />
             </button>
           </header>
 

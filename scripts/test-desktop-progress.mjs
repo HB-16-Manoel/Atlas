@@ -303,6 +303,19 @@ try {
   await page.getByRole("navigation", { name: "Standby" }).getByRole("button", { name: "Settings" }).click();
   const standbySwitch = page.getByRole("switch", { name: "Standby mode" });
   assert.equal(await standbySwitch.getAttribute("aria-checked"), "true");
+  await page.route("**/rest/v1/tasks?**", async route => {
+    await pause(1200);
+    await route.continue();
+  });
+  await page.evaluate(() => {
+    window.settingsFrames = [];
+    function checkFrame() {
+      if (!window.settingsFrames) return;
+      if (!document.querySelector("#standby-setting")) window.settingsFrames.push(document.body.innerText.slice(0,100));
+      requestAnimationFrame(checkFrame);
+    }
+    checkFrame();
+  });
   await standbySwitch.press("Space");
   await page.locator('[role="switch"][aria-checked="false"]').first().waitFor();
   await standbySwitch.press("Space");
@@ -310,6 +323,13 @@ try {
   await page.getByRole("heading", { name: "Settings", exact: true }).waitFor();
   await standbySwitch.press("Space");
   await page.waitForURL(`${origin}/`);
+  await page.waitForTimeout(1400);
+  assert.deepEqual(await page.evaluate(() => {
+    const frames = window.settingsFrames;
+    delete window.settingsFrames;
+    return frames;
+  }), []);
+  await page.unroute("**/rest/v1/tasks?**");
   await page.setViewportSize({ width: 1440, height: 900 });
   console.log("PASS: Standby route, task/habit writes, score, timer recovery and notes");
   await page.getByRole("button", { name: "Progress", exact: true }).click();

@@ -1,5 +1,7 @@
 "use client";
 
+import { useRouter } from "next/navigation";
+import { useSettingsTarget } from "./SettingsTarget";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "./AuthProvider";
@@ -19,6 +21,12 @@ export default function Settings({
   syncMessage,
   standby = false,
 }: SettingsProps) {
+  const router = useRouter();
+  const { setKeepSettings } = useSettingsTarget();
+  const destination = standby ? "/" : "/standby";
+  useEffect(() => {
+    router.prefetch(destination);
+  }, [router, destination]);
   const { user, loading, signOut } = useAuth();
   const supabase = useMemo(() => createClient(), []);
   const [signingOut, setSigningOut] = useState(false);
@@ -88,7 +96,10 @@ export default function Settings({
         </div>
         <button type="button" role="switch" aria-checked={standby}
           aria-labelledby="standby-setting" aria-describedby="standby-description"
-          onClick={() => window.location.assign(standby ? "/#settings" : "/standby#settings")}
+          onClick={() => {
+            setKeepSettings(true);
+            router.push(destination);
+          }}
           className="group grid min-h-11 min-w-14 shrink-0 cursor-pointer place-items-center rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#8EA4FF]">
           <span className={`relative block h-7 w-12 rounded-full transition-colors motion-reduce:transition-none ${standby ? "bg-[#5B7CFF]" : "bg-[#383D50]"}`}>
             <span className={`absolute top-1 left-1 size-5 rounded-full bg-white shadow-sm transition-transform motion-reduce:transition-none ${standby ? "translate-x-5" : ""}`} />
@@ -125,7 +136,7 @@ export default function Settings({
               </p>
               <p className="mt-1 text-xs leading-5 text-white/40">
                 {syncMessage ||
-                  (dataSource === "cloud"
+                  (dataSource === null ? " " : dataSource === "cloud"
                     ? "This account uses the same fresh cloud data on every signed-in device."
                     : "Your legacy data remains only on this device.")}
               </p>
