@@ -9,7 +9,7 @@ import type { Task } from "../components/Planning";
 import { useAtlasData } from "../hooks/useAtlasData";
 import { calculateDailyScore } from "../lib/dailyScore";
 import { getUpcomingEvents, localDateKey } from "../lib/upcomingEvents";
-import { duration, elapsedAt, initialTimer, recover, toggleTimer, type Mode, type Timer } from "./timer";
+import { activeSession, displayTime, parseMinutes, phaseMessage, duration, elapsedAt, initialTimer, recover, toggleTimer, type Mode, type Timer } from "./timer";
 import styles from "./standby.module.css";
 
 type Section = "Dashboard" | "Focus" | "Studio" | "Settings";
@@ -19,7 +19,7 @@ const navigation = [
   { name: "Studio", icon: "⌘" },
 ] as const;
 
-type View = "Standard" | "Immersive";
+
 
 function readLocal<T,>(key: string, fallback: T): T {
   try {
@@ -41,49 +41,35 @@ function writeLocal(key: string, value: unknown) {
 
 function Digital({ timer }: { timer: Timer }) {
   const [now, setNow] = useState(() => Date.now());
-
   useEffect(() => {
     if (timer.started === null) return;
-    const tick = () => setNow(Math.floor(Date.now() / 1000) * 1000);
-    const interval = window.setInterval(tick, 250);
+    let timeout: number;
+    function tick() {
+      clearTimeout(timeout);
+      const t = Date.now();
+      setNow(t);
+      if (!document.hidden) timeout = window.setTimeout(tick, 1000 - elapsedAt(timer, t) % 1000);
+    }
     document.addEventListener("visibilitychange", tick);
+    tick();
     return () => {
-      window.clearInterval(interval);
+      clearTimeout(timeout);
       document.removeEventListener("visibilitychange", tick);
     };
-  }, [timer.started]);
-
-  const elapsed = elapsedAt(timer, Math.max(now, timer.started ?? 0));
-  const seconds = timer.mode === "stopwatch"
-    ? Math.floor(elapsed / 1000)
-    : Math.ceil(Math.max(0, duration(timer) - elapsed) / 1000);
-  const minutes = String(Math.floor(seconds / 60)).padStart(2, "0");
-  return <div role="timer" aria-live="off" className={styles.digital}>
-    {minutes}:{String(seconds % 60).padStart(2, "0")}
-  </div>;
+  }, [timer]);
+  const text = displayTime(timer, now);
+  return <div role="timer" aria-live="off" className={styles.digital} data-long={text.length > 5}>{text}</div>;
 }
 
-// Every face receives the same timer state. Digital is the only V1 face.
-const faces = { digital: Digital };
-const TimerFace = faces.digital;
+const TimerFace = Digital;
 
-function Minutes({ label, value, disabled, onChange }: {
-  label: string;
-  value: number;
-  disabled: boolean;
-  onChange: (value: number) => void;
-}) {
-  return <label className={styles.field}>
-    {label}
-    <input type="number" min={1} max={180} key={value} defaultValue={value} disabled={disabled}
-      onBlur={(event) => {
-        const next = event.currentTarget.valueAsNumber;
-        if (Number.isInteger(next) && next >= 1 && next <= 180) {
-          if (next !== value) onChange(next);
-        }
-        else event.currentTarget.value = String(value);
-      }} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} />
-  </label>;
+function durationText(value: number) {
+  const seconds = Math.round(value * 60);
+  return Number.isInteger(value) ? String(value) : Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+}
+
+function pausedSnapshot(timer: Timer) {
+  return timer.started === null ? timer : toggleTimer(timer, Date.now());
 }
 
 function Focus({ timer, save, tasks, linked, link }: {
@@ -93,85 +79,178 @@ function Focus({ timer, save, tasks, linked, link }: {
   linked: string;
   link: (id: string) => void;
 }) {
-  const [view, setView] = useState<View>("Standard");
+  const [immersive, setImmersive] = useState(false);
   const [revealed, setRevealed] = useState(false);
-  const running = timer.started !== null;
-  const reset = { ...timer, started: null, elapsed: 0, phase: "work" as const, finished: false };
-  const immersive = view === "Immersive";
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [undo, setUndo] = useState<{ previous: Timer; task: string } | null>(null);
+  const [copyStatus, setCopyStatus] = useState("");
+  useEffect(() => {
+    if (!copyStatus) return;
+    const timeout = window.setTimeout(() => setCopyStatus(""), 2200);
+    return () => clearTimeout(timeout);
+  }, [copyStatus]);
+  const [pending, setPending] = useState<{ mode: Mode } | { task: string } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  const confirmation = useRef<HTMLDialogElement>(null);
+  const hide = useRef<number>(undefined);
+  const running = timer.started !== null;
+  const active = activeSession(timer);
+  const reset = { ...timer, started: null, elapsed: 0, phase: "work" as const, finished: false };
+  const linkedTask = tasks.find((task) => task.cloudId === linked);
+  const fields = timer.mode === "pomodoro" ? ["work", "break"] as const
+    : timer.mode === "countdown" ? ["countdown"] as const : [];
+  const invalid = fields.some((field) => drafts[field] !== undefined && parseMinutes(drafts[field]) === null);
+
   useEffect(() => {
     if (immersive) dialog.current?.showModal();
+    return () => clearTimeout(hide.current);
   }, [immersive]);
-  const taskOptions = tasks.filter((task) => task.cloudId === linked || !task.completed);
-  const linkedTask = tasks.find((task) => task.cloudId === linked);
+  useEffect(() => {
+    if (pending) confirmation.current?.showModal();
+    else confirmation.current?.close();
+  }, [pending]);
+  useEffect(() => {
+    if (!undo) return;
+    const timeout = setTimeout(() => setUndo(null), 15000);
+    return () => clearTimeout(timeout);
+  }, [undo]);
 
+  function reveal() {
+    setRevealed(true);
+    clearTimeout(hide.current);
+    hide.current = window.setTimeout(() => {
+      dialog.current?.focus({ preventScroll: true });
+      setRevealed(false);
+    }, 4000);
+  }
+
+  function replaceSession(next: Timer) {
+    if (active || timer.finished) {
+      const previous = pausedSnapshot(timer);
+      setUndo({ previous, task: linked });
+    }
+    setDrafts({});
+    setCopyStatus("");
+    save(next);
+  }
+
+  function minutes(field: "countdown" | "work" | "break", label: string) {
+    const value = drafts[field] ?? durationText(timer[field]);
+    return <label className={styles.field}>{label}
+      <input type="text" inputMode="text" value={value} disabled={active} placeholder="M:SS"
+        aria-invalid={parseMinutes(value) === null} aria-describedby="duration-help"
+        onChange={(event) => {
+          const raw = event.target.value;
+          setDrafts({ ...drafts, [field]: raw });
+          const parsed = parseMinutes(raw);
+          if (parsed !== null) save({ ...reset, [field]: parsed });
+        }} />
+    </label>;
+  }
+
+  const controls = !immersive || revealed || timer.finished;
   const content = <>
-    {immersive ? <div className={styles.actions}>
-      <button onClick={() => setView("Standard")}>Exit immersive</button>
-      <button aria-expanded={revealed} aria-controls="standby-timer-controls"
-        onClick={() => setRevealed(!revealed)}>{revealed ? "Hide controls" : "Show controls"}</button>
+    {immersive ? controls && <div className={styles.actions}>
+      <button onClick={() => setImmersive(false)}>Exit immersive</button>
     </div> : <div className={styles.actions} aria-label="Timer view">
-      {(["Standard", "Immersive"] as const).map((option) =>
-        <button key={option} aria-pressed={view === option} onClick={() => {
-          setView(option);
-          setRevealed(false);
-        }}>{option}</button>)}
+      <button aria-pressed="true">Standard</button>
+      <button disabled={invalid} onClick={() => { setImmersive(true); setRevealed(false); }}>Immersive</button>
     </div>}
     <div className={styles.focusGrid}>
       <div className={styles.panel}>
-        <p className={styles.eyebrow}>
+        {controls && <p className={styles.eyebrow}>
           {timer.mode === "pomodoro" ? `Pomodoro · ${timer.phase === "work" ? "Work" : "Break"}` : timer.mode}
-        </p>
+        </p>}
         <TimerFace timer={timer} />
-        <p role="status" className={styles.muted}>
-          {timer.finished
-            ? timer.mode === "pomodoro" ? "Previous phase finished. Start when ready." : "Countdown finished."
-            : running ? "Running" : timer.elapsed ? "Paused" : "Ready"}
-        </p>
-        {linkedTask && <p className={styles.linked}>{linkedTask.text}</p>}
-        <div id="standby-timer-controls" hidden={immersive && !revealed}>
-          <div className={styles.actions}>
-            <button className={styles.primary} onClick={() => save(toggleTimer(timer, Date.now()))}>
-              {running ? "Pause" : timer.elapsed && !timer.finished ? "Resume" : "Start"}
-            </button>
-            <button onClick={() => save(reset)}>Reset</button>
-          </div>
-          {!immersive && <details className={styles.timerSettings}><summary>Timer setup</summary>
-            <div className={styles.actions} aria-label="Timer mode">
-              {(["countdown", "stopwatch", "pomodoro"] as const).map((mode: Mode) =>
-                <button key={mode} aria-pressed={timer.mode === mode}
-                  onClick={() => { if (mode !== timer.mode) save({ ...reset, mode }); }}>
-                  {mode[0].toUpperCase() + mode.slice(1)}
-                </button>)}
-            </div>
-            {timer.mode === "countdown" && <div className={styles.actions}>
-              <Minutes label="Minutes" value={timer.countdown} disabled={running}
-                onChange={(countdown) => save({ ...reset, countdown })} />
-              {[5, 15, 25, 50].map((countdown) => <button key={countdown} disabled={running}
-                onClick={() => save({ ...reset, countdown })}>{countdown} min</button>)}
-            </div>}
-            {timer.mode === "pomodoro" && <div className={styles.actions}>
-              <Minutes label="Work minutes" value={timer.work} disabled={running}
-                onChange={(work) => save({ ...reset, work })} />
-              <Minutes label="Break minutes" value={timer.break} disabled={running}
-                onChange={(breakMinutes) => save({ ...reset, break: breakMinutes })} />
-            </div>}
-            <label className={styles.field}>Linked task
-              <select value={linkedTask ? linked : ""} onChange={(event) => link(event.target.value)}>
-                <option value="">No linked task</option>
-                {taskOptions.filter((task) => task.cloudId).map((task) =>
-                  <option key={task.cloudId} value={task.cloudId}>{task.text}</option>)}
-              </select>
-            </label>
-          </details>}
-        </div>
+        {(controls || !running) && <p role="status" className={styles.muted}>
+          {phaseMessage(timer) || (timer.finished ? "Countdown finished." : running ? "Running" : active ? "Ⅱ Paused" : "Ready")}
+        </p>}
+        {controls && linkedTask && <p className={styles.linked}>{linkedTask.text}</p>}
+        {controls && <div className={styles.actions}>
+          <button className={styles.primary} disabled={invalid} onClick={() => {
+            setUndo(null);
+            setCopyStatus("");
+            save(toggleTimer(timer, Date.now()));
+          }}>{running ? "Pause" : active ? "Resume" : "Start"}</button>
+          <button onClick={() => replaceSession(reset)}>Reset</button>
+          {timer.mode === "stopwatch" && active && <button onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(displayTime(timer, Date.now()));
+              setCopyStatus("Copied");
+            } catch { setCopyStatus("Copy unavailable"); }
+          }}>{copyStatus || "Copy time"}</button>}
+        </div>}
+        {undo && <div className={styles.actions} role="status">
+          <span>{displayTime(undo.previous, 0)} reset</span>
+          <button onClick={() => {
+            save(undo.previous);
+            link(undo.task);
+            setUndo(null);
+            setDrafts({});
+          }}>Undo</button>
+        </div>}
       </div>
+      {!immersive && <details className={styles.timerSettings}><summary>Timer setup</summary>
+        <div className={styles.actions} aria-label="Timer mode">
+          {(["countdown", "stopwatch", "pomodoro"] as const).map((mode) =>
+            <button key={mode} aria-pressed={timer.mode === mode} onClick={() => {
+              if (mode === timer.mode) return;
+              if (active) setPending({ mode });
+              else replaceSession({ ...reset, mode });
+            }}>{mode[0].toUpperCase() + mode.slice(1)}</button>)}
+        </div>
+        {timer.mode !== "stopwatch" && <>
+          <div className={styles.actions}>
+            {timer.mode === "countdown" ? minutes("countdown", "Minutes") : <>
+              {minutes("work", "Work minutes")}{minutes("break", "Break minutes")}
+            </>}
+          </div>
+          {timer.mode === "countdown" && <div className={styles.actions}>
+            {[5, 15, 25, 50].map((countdown) =>
+              <button key={countdown} disabled={active} onClick={() => { replaceSession({ ...reset, countdown }); }}>{countdown} min</button>)}
+          </div>}
+          <p id="duration-help" className={styles.muted} role={invalid ? "alert" : undefined}>
+            {active ? "Reset to edit the duration." : invalid ? "Enter 0:01 to 180:00 in minutes or M:SS." : "Minutes or M:SS · 0:30 for 30 seconds"}
+          </p>
+        </>}
+        <label className={styles.field}>Linked task
+          <select value={linkedTask ? linked : ""} onChange={(event) => {
+            const task = event.target.value;
+            if (active && linkedTask) setPending({ task });
+            else link(task);
+          }}>
+            <option value="">No linked task</option>
+            {tasks.filter((task) => task.cloudId && (!task.completed || task.cloudId === linked)).map((task) =>
+              <option key={task.cloudId} value={task.cloudId}>{task.text}</option>)}
+          </select>
+        </label>
+      </details>}
     </div>
   </>;
   return immersive
-    ? <dialog ref={dialog} className={styles.immersive} aria-label="Immersive focus timer"
-        onCancel={(event) => { event.preventDefault(); setView("Standard"); }}>{content}</dialog>
-    : <section className={styles.focus} aria-label="Focus timer">{content}</section>;
+    ? <dialog ref={dialog} className={styles.immersive} aria-label="Immersive focus timer. Tap or press Enter for controls."
+        onClick={reveal} onKeyDown={(e) => {
+          if (e.key === "Escape") return;
+          clearTimeout(hide.current);
+          if (!controls && ["Enter", " ", "Tab"].includes(e.key)) { e.preventDefault(); setRevealed(true); }
+        }}
+        onCancel={(event) => { event.preventDefault(); setImmersive(false); }}>{content}</dialog>
+    : <section className={styles.focus} aria-label="Focus timer">{content}
+        <dialog ref={confirmation} className={styles.confirm} aria-label="Change session" onCancel={() => setPending(null)}>
+          {pending && <>
+            <p>{"mode" in pending ? "Switching timers resets this session." : "Keep the current time with the new selection?"}</p>
+            <div className={styles.actions}>
+              <button onClick={() => setPending(null)}>Cancel</button>
+              {"task" in pending && <button onClick={() => { link(pending.task); setPending(null); }}>Continue session</button>}
+              <button onClick={() => {
+                if ("mode" in pending) replaceSession({ ...reset, mode: pending.mode });
+                else { replaceSession(toggleTimer(reset, Date.now())); link(pending.task); }
+                setPending(null);
+              }}>{"mode" in pending ? "Reset and switch" : "Start new session"}</button>
+            </div>
+          </>}
+        </dialog>
+      </section>;
 }
 
 const projects = [
@@ -207,7 +286,10 @@ function StationClock() {
 }
 
 function Studio({ storageKey, onStorageError }: { storageKey: string; onStorageError: () => void }) {
-  const [id, select] = useState("Atlas");
+  const [id, select] = useState(() => {
+    const saved = readLocal<string>(storageKey + ":project", "Atlas");
+    return projects.some((item) => item.id === saved) ? saved : "Atlas";
+  });
   const [commit, setCommit] = useState<Commit | "error" | null>(null);
   const project = projects.find((entry) => entry.id === id) ?? projects[0];
   const repo = `https://github.com/HB-16-Manoel/${project.repo}`;
@@ -230,7 +312,10 @@ function Studio({ storageKey, onStorageError }: { storageKey: string; onStorageE
         {id === "Atlas" && commit && commit !== "error" && <p className={styles.eyebrow}>{commit.branch}</p>}
       </div>
       <label className={styles.field}>Project
-        <select value={id} onChange={(event) => select(event.target.value)}>
+        <select value={id} onChange={(event) => {
+          select(event.target.value);
+          if (!writeLocal(storageKey + ":project", event.target.value)) onStorageError();
+        }}>
           {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>
@@ -264,9 +349,30 @@ function ProjectNotes({ noteKey, legacyKey, onStorageError }: {
 }) {
   const [notes, setNotes] = useState(() =>
     readLocal(noteKey, legacyKey ? readLocal(legacyKey, "") : ""));
+  const editor = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const node = editor.current;
+    if (!node) return;
+    const position = readLocal(noteKey + ":position", { scroll: 0, start: 0, end: 0 });
+    node.setSelectionRange(position.start, position.end);
+    node.scrollTop = position.scroll;
+    const remember = () => writeLocal(noteKey + ":position", {
+      scroll: node.scrollTop, start: node.selectionStart, end: node.selectionEnd,
+    });
+    window.addEventListener("pagehide", remember);
+    node.addEventListener("blur", remember);
+    return () => {
+      window.removeEventListener("pagehide", remember);
+      node.removeEventListener("blur", remember);
+    };
+  }, [noteKey]);
   return <label className={styles.panel}>
     <strong>Development notes</strong>
-    <textarea className={styles.notes} value={notes} maxLength={20000}
+    <textarea ref={editor} className={styles.notes}
+      onScroll={(e) => {
+        const node = e.currentTarget;
+        writeLocal(noteKey + ":position", { scroll: node.scrollTop, start: node.selectionStart, end: node.selectionEnd });
+      }} value={notes} maxLength={20000}
       placeholder="Ideas, bugs, and next steps"
       onChange={(event) => {
         const value = event.target.value;
@@ -284,14 +390,22 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
   const [timer, setTimer] = useState(() => recover(readLocal(`${key}:timer`, initialTimer) ?? initialTimer, Date.now()));
   const [linked, setLinked] = useState(() => readLocal(`${key}:task`, ""));
   const [storageError, setStorageError] = useState(false);
-  const [todayKey, setTodayKey] = useState(() => localDateKey(new Date()));
+  const [currentMinute, setCurrentMinute] = useState(() => Math.floor(Date.now() / 60000));
+  const now = new Date(currentMinute * 60000);
+  const todayKey = localDateKey(now);
 
   useEffect(() => {
-    const refresh = () => setTodayKey(localDateKey(new Date()));
-    const interval = window.setInterval(refresh, 30_000);
+    let timeout: number;
+    const refresh = () => {
+      clearTimeout(timeout);
+      const time = Date.now();
+      setCurrentMinute(Math.floor(time / 60000));
+      timeout = window.setTimeout(refresh, 60000 - time % 60000);
+    };
+    timeout = window.setTimeout(refresh, 60000 - Date.now() % 60000);
     document.addEventListener("visibilitychange", refresh);
     return () => {
-      window.clearInterval(interval);
+      window.clearTimeout(timeout);
       document.removeEventListener("visibilitychange", refresh);
     };
   }, []);
@@ -318,16 +432,24 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
     };
   }, [key, timer]);
 
+  function saveLink(value: string) {
+    setLinked(value);
+    if (!writeLocal(`${key}:task`, value)) setStorageError(true);
+  }
+
   function saveTimer(next: Timer) {
+    if (ready && linked && !visibleLink) saveLink("");
     setTimer(next);
     if (!writeLocal(`${key}:timer`, next)) setStorageError(true);
   }
 
   const ready = data.dataSource === "cloud";
+  const linkedTask = ready ? data.tasks.find((task) => task.cloudId === linked) : undefined;
+  const visibleLink = linkedTask && (!linkedTask.completed || activeSession(timer)) ? linked : "";
   const tasks = ready ? data.tasks.filter((task) => task.date === todayKey).sort((a, b) =>
     Number(a.completed) - Number(b.completed) || a.order - b.order) : [];
   const habits = ready ? data.habits.filter((habit) => habit.createdAt <= todayKey).sort((a, b) => a.order - b.order) : [];
-  const events = ready ? getUpcomingEvents(data.events, new Date(`${todayKey}T00:00:00`)) : [];
+  const events = ready ? getUpcomingEvents(data.events, now, new Date(now.getTime() - 15 * 60000)) : [];
   const score = calculateDailyScore(tasks.filter((task) => task.completed).length, tasks.length,
     habits.filter((habit) => habit.completedDates.includes(todayKey)).length, habits.length);
 
@@ -348,6 +470,14 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
     <main className={styles.main}>
       <header className={styles.header}><h1>{section}</h1>
         {section === "Dashboard" && <StationClock />}
+        {section === "Studio" && timer.mode === "pomodoro" && (timer.finished || activeSession(timer)) &&
+          <div className={styles.actions}>
+            <span role="status">{phaseMessage(timer) || (timer.phase === "work" ? "Work" : "Break")}</span>
+            <button onClick={() => setSection("Focus")}>Open Focus</button>
+            {timer.finished && <button className={styles.primary} onClick={() => saveTimer(toggleTimer(timer, Date.now()))}>
+              Start {timer.phase}
+            </button>}
+          </div>}
       </header>
       {storageError && <p role="alert">Device storage is unavailable. Recent timer or draft changes may be lost on reload.</p>}
       {data.dataLoading && <p role="status">Loading Atlas account data…</p>}
@@ -367,7 +497,7 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
           <button className={styles.timerCard} onClick={() => setSection("Focus")} aria-label="Open Focus">
             <span className={styles.eyebrow}>Focus · {timer.mode === "pomodoro" ? timer.phase : timer.mode}</span>
             <TimerFace timer={timer} />
-            <span className={styles.muted}>{timer.finished ? "Finished" : timer.started !== null ? "Running" : timer.elapsed ? "Paused" : "Ready"}</span>
+            <span className={styles.muted}>{phaseMessage(timer) || (timer.finished ? "Finished" : timer.started !== null ? "Running" : timer.elapsed ? "Paused" : "Ready")}</span>
             <span aria-hidden="true" className={styles.timerArrow}>↗</span>
           </button>
         </div>
@@ -388,7 +518,8 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
               {events.map(({ date, event }) => <div key={event.id} className={styles.event}>
                 <span>{event.title}</span>
                 <time dateTime={event.time ? `${date}T${event.time}` : date}>
-                  {new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                  {event.time && new Date(`${date}T${event.time}`) <= now ? "Started" :
+                    new Date(`${date}T00:00:00`).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
                   {event.time && ` · ${event.time}`}
                 </time>
               </div>)}
@@ -412,11 +543,7 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
         </div>}
       </>}
       {section === "Focus" && <Focus timer={timer} save={saveTimer}
-        tasks={ready ? data.tasks : []} linked={linked}
-        link={(value) => {
-          setLinked(value);
-          if (!writeLocal(`${key}:task`, value)) setStorageError(true);
-        }}
+        tasks={ready ? data.tasks : []} linked={visibleLink} link={saveLink}
         />
       }
       {section === "Studio" && <Studio storageKey={key} onStorageError={() => setStorageError(true)} />}

@@ -290,8 +290,15 @@ try {
   assert.equal(await page.getByRole("combobox", { name: "Linked task" }).inputValue(), tables.tasks[0].id);
   await page.setViewportSize({ width: 1366, height: 520 });
   await page.getByRole("button", { name: "Immersive", exact: true }).click();
-  await page.getByRole("button", { name: "Show controls", exact: true }).click();
+  const immersive = page.getByRole("dialog", { name: /Immersive focus timer/ });
+  assert.equal(await immersive.getByRole("button").count(), 0);
+  await immersive.getByRole("timer").tap();
   await page.getByRole("button", { name: "Pause", exact: true }).press("Enter");
+  await immersive.getByText(/Paused/).waitFor();
+  const stopped = await immersive.getByRole("timer").innerText();
+  await immersive.getByRole("button", { name: "Reset", exact: true }).tap();
+  await immersive.getByRole("button", { name: "Undo", exact: true }).tap();
+  assert.equal(await immersive.getByRole("timer").innerText(), stopped);
   await page.getByRole("button", { name: "Exit immersive", exact: true }).click();
   await page.getByRole("navigation", { name: "Standby" }).getByRole("button", { name: "Settings" }).click();
   const standbySwitch = page.getByRole("switch", { name: "Standby mode" });

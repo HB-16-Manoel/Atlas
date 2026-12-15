@@ -6,7 +6,7 @@ export function localDateKey(date: Date) {
   return `${date.getFullYear()}-${month}-${day}`;
 }
 
-export function getUpcomingEvents(events: AtlasEvent[], start: Date) {
+export function getUpcomingEvents(events: AtlasEvent[], start: Date, since?: Date) {
   const startKey = localDateKey(start);
   const end = new Date(start);
   end.setDate(end.getDate() + 60);
@@ -20,6 +20,8 @@ export function getUpcomingEvents(events: AtlasEvent[], start: Date) {
     return { event, date: thisYear >= startKey ? thisYear : `${year + 1}-${monthDay}` };
   })
     .filter(({ date }) => date >= startKey && date <= endKey)
+    .filter(({ event, date }) => !since || !event.time ||
+      new Date(`${date}T${event.time}`).getTime() >= since.getTime())
     .sort((a, b) => a.date.localeCompare(b.date) || (a.event.time ?? "").localeCompare(b.event.time ?? ""))
     .slice(0, 3);
 }

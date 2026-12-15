@@ -92,3 +92,34 @@
   .clock { flex-direction: column; align-items: end; gap: 0; }
   .studioBanner { align-items: start; flex-wrap: wrap; }
 }
+
+.confirm { margin: auto; max-width: min(92vw, 440px); background: #191d29; color: inherit; border: 1px solid #363e56; border-radius: 16px; padding: 20px; }
+.confirm::backdrop { background: #050611b0; }
+.digital[data-long=true] { font-size: clamp(2rem, 10vw, 7rem); }
+.timerCard .digital[data-long=true] { font-size: clamp(1.45rem, 3.5vw, 2.35rem); }
+.immersive .digital[data-long=true] { font-size: min(17vw, 35vh); }
+.immersive .focusGrid { grid-row: 2; }
+.timerSettings { text-align: center; }
+.timerSettings > .field { margin-top: 10px; max-width: 100%; }
+.timerSettings [role=alert] { color: #ffbbad; }
+.field input[aria-invalid=true] { border-color: #ffbbad; }
+.header { flex-wrap: wrap; }
+.event span { overflow-wrap: anywhere; }
+@media (min-width: 900px) and (max-height: 850px) {
+  .focus:has(.timerSettings[open]) { max-width: 1100px; }
+  .focusGrid:has(.timerSettings[open]) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(405px, 46%); gap: 16px; align-items: center; }
+  .focusGrid:has(.timerSettings[open]) .digital { font-size: min(10vw, 18vh); }
+  .focusGrid:has(.timerSettings[open]) .digital[data-long=true] { font-size: min(7.7vw, 15vh); }
+  .timerSettings[open] { border: 0; margin: 0; }
+}
+@media (max-height: 650px) {
+  .main { padding-block: 6px; }
+  .header { margin-bottom: 0; min-height: 40px; }
+  .focusGrid > .panel { padding-block: 6px; }
+  .actions { margin-block: 6px; }
+}
+@media (max-width: 899px) {
+  .timerSettings { margin-top: 4px; }
+  .focusGrid > .panel { padding-inline: 4px; }
+  .field { max-width: 100%; }
+}
