@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Task, Habit } from "./Planning";
-import type { CloudTaskHistoryEvent } from "../lib/data/cloudAtlasRepository";
 import { historyFor, trend, periods, streaks, insight, dayKey, type Day, type Period } from "../lib/progressHistory";
 import Goals from "./Goals";
 import css from "./progress.module.css";
@@ -10,18 +9,20 @@ import css from "./progress.module.css";
 function ScoreChart({days}: {days: Day[]}) {
   const [period, choose] = useState<Period>("Week");
   const [selected, select] = useState<number | null>(null);
-  const points = trend(days,period);
-  const index = selected ?? points.length-1;
-  const point = points[index];
-  const detail = (p: typeof point) => p.range+" · "+(p.score===null?"No tracking data":
-    p.total===1 && period!=="Year" ? "Daily Score "+p.score+"/100" : `Average ${p.score}/100 · ${p.tracked} of ${p.total} days tracked`);
+  const points = useMemo(()=>trend(days,period),[days,period]);
+  const today = days.at(-1)?.score;
+  const detail = (p: typeof points[number]) => p.range+" · "+(p.score===null?"No plan":
+    period==="Week" || period==="Month" ? "Daily Score "+p.score+"/100" : `Average ${p.score}/100 · ${p.tracked} planned ${p.tracked===1?"day":"days"}`);
   return <section className={css.card} aria-label="Daily Score chart">
     <div className={css.row}>
-      <div><h2>Daily Score</h2><p>{periods[period]}</p></div>
+      <div>
+        <h2 className={css.eyebrow}>Overall Progress</h2>
+        <div className={css.score}><strong>{today ?? "—"}</strong><span>Today</span></div>
+      </div>
       <div className={css.filters}>{(Object.keys(periods) as Period[]).map(name=>
         <button key={name} aria-pressed={name===period} onClick={()=>{choose(name);select(null);}}>{name}</button>)}</div>
     </div>
-    <div className={css.plot}>
+    <div className={css.plot} onMouseLeave={()=>select(null)} onBlur={()=>select(null)}>
       {[100,75,50,25,0].map(n=><div key={n} className={css.rule} style={{top:(100-n)+"%"}}><span>{n}</span></div>)}
       <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
         {points.map((p,i)=>{
@@ -31,31 +32,42 @@ function ScoreChart({days}: {days: Day[]}) {
             y1={100-prev.score} y2={100-p.score} stroke="#7894ff" strokeWidth="2" vectorEffect="non-scaling-stroke"/>;
         })}
       </svg>
-      {points.map((p,i)=><button type="button" className={css.point} key={p.range} aria-label={detail(p)} title={detail(p)}
-        tabIndex={index===i?0:-1} aria-pressed={index===i}
+      {points.map((p,i)=><button type="button" className={css.point} key={p.range} aria-label={detail(p)}
+        tabIndex={(selected ?? points.length-1)===i?0:-1}
         onMouseEnter={()=>select(i)} onClick={()=>select(i)} onFocus={()=>select(i)}
-        onKeyDown={e=>{if(e.key==="ArrowRight"||e.key==="ArrowLeft"){
+        onKeyDown={e=>{if(e.key==="Escape")select(null);
+          if(e.key==="ArrowRight"||e.key==="ArrowLeft"){
           const node=e.key==="ArrowRight"?e.currentTarget.nextElementSibling:e.currentTarget.previousElementSibling;
           if(node instanceof HTMLButtonElement)node.focus();
         }}}>
         {p.score===null ? <i className={css.gap}/> : <i style={{bottom:p.score+"%"}} data-zero={p.score===0}/>}
         <span className={css.axis} data-period={period}>{p.label}</span>
       </button>)}
+      {selected!==null && points[selected] && <output className={css.tooltip}
+        style={{left:100*(selected+.5)/points.length+"%", transform:`translateX(-${100*(selected+.5)/points.length}%)`}}>
+        {detail(points[selected])}
+      </output>}
     </div>
-    <div className={css.row}>
-      <div className={css.reading}>
-        <button aria-label="Previous point" disabled={index===0} onClick={()=>select(index-1)}>‹</button>
-        <output className={css.tooltip}>{detail(point)}</output>
-        <button aria-label="Next point" disabled={index===points.length-1} onClick={()=>select(index+1)}>›</button>
-      </div>
-      <p>○ Recorded zero &nbsp; · &nbsp; – No tracking data</p>
-    </div>
-    {points.length===12 && <p>Each point averages tracked days only. Empty periods leave gaps.</p>}
+    <div className={css.caption}><span>Daily Score</span><span>{periods[period]}</span></div>
   </section>;
 }
 
-export default function Progress({tasks,habits,taskHistory,toggleTask,toggleHabit}:{
-  tasks:Task[];habits:Habit[];taskHistory:CloudTaskHistoryEvent[];
+function CompletionBar({name,done,total}:{name:string;done:number;total:number}) {
+  const percent = total ? Math.round(100*done/total) : null;
+  return <div className={css.metric}>
+    <div className={css.row}>
+      <div><h3>{name}</h3><p>{done} of {total} {name==="Tasks"?"completed":"check-ins"}</p></div>
+      <strong>{percent===null ? "—" : percent+"%"}</strong>
+    </div>
+    <div className={css.track} role="progressbar" aria-label={name} aria-valuenow={percent ?? 0}
+      aria-valuetext={percent===null?"None planned":percent+"%"}>
+      <div style={{width:(percent ?? 0)+"%"}}/>
+    </div>
+  </div>;
+}
+
+export default function Progress({tasks,habits,toggleTask,toggleHabit}:{
+  tasks:Task[];habits:Habit[];
   toggleTask:(id:number)=>void;toggleHabit:(id:number,date:string)=>void;
 }) {
   const [key,setKey]=useState(()=>dayKey(new Date()));
@@ -65,23 +77,57 @@ export default function Progress({tasks,habits,taskHistory,toggleTask,toggleHabi
     document.addEventListener("visibilitychange",update);
     return ()=>{clearInterval(interval);document.removeEventListener("visibilitychange",update)};
   },[]);
-  const days=useMemo(()=>historyFor(new Date(key+"T12:00:00"),tasks,habits,taskHistory),[key,tasks,habits,taskHistory]);
+  const days=useMemo(()=>historyFor(new Date(key+"T12:00:00"),tasks,habits),[key,tasks,habits]);
   const week=days.slice(-1-days[days.length-1].date.getDay());
   const sum=(field:"done"|"scheduled"|"logged"|"active")=>week.reduce((n,d)=>n+d[field],0);
   const {current,best}=streaks(days);
+  const atlasInsight = insight(days);
+  const duration = (n:number) => n+" "+(n===1?"day":"days");
   return <div className={css.page} data-progress-scroll>
     <h1>Progress</h1>
     <ScoreChart days={days}/>
-    <Goals tasks={tasks} habits={habits} days={days.slice(-91)} toggleTask={toggleTask} toggleHabit={toggleHabit}/>
-    <section className={css.card}>
-      <h2>This week so far</h2>
-      <div className={css.columns}>
-        <div><strong>{sum("done")} / {sum("scheduled")}</strong> tasks completed<p>Tasks scheduled from Sunday through today.</p></div>
-        <div><strong>{sum("logged")} / {sum("active")}</strong> habit check-ins<p>One opportunity per active habit per day through today.</p></div>
+    <div className={css.columns}>
+      <Goals tasks={tasks} habits={habits} days={days.slice(-91)} toggleTask={toggleTask} toggleHabit={toggleHabit}/>
+      <section className={css.card} aria-label="Weekly completion">
+        <h2 className={css.eyebrow}>Completion</h2>
+        <h3 className={css.week}>This week</h3>
+        <CompletionBar name="Tasks" done={sum("done")} total={sum("scheduled")}/>
+        <CompletionBar name="Habits" done={sum("logged")} total={sum("active")}/>
+        <dl className={css.streaks}>
+          <div><dt>Current streak</dt><dd>{duration(current)}</dd></div>
+          <div><dt>Best · last 28 days</dt><dd>{duration(best)}</dd></div>
+        </dl>
+      </section>
+    </div>
+    <section data-atlas-insight className={css.insight}>
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#5B7CFF]/15 bg-[#5B7CFF]/10 text-[#8EA4FF]">
+              <svg
+                width="16"
+                height="16"
+                viewBox="0 0 16 16"
+                fill="none"
+              >
+                <path
+                  d="M8 2.3C5.8 2.3 4.05 4.02 4.05 6.15C4.05 7.62 4.86 8.83 5.98 9.54V11.1H10.02V9.54C11.14 8.83 11.95 7.62 11.95 6.15C11.95 4.02 10.2 2.3 8 2.3Z"
+                  stroke="currentColor"
+                  strokeWidth="1.15"
+                  strokeLinejoin="round"
+                />
+
+                <path
+                  d="M6.2 13.15H9.8"
+                  stroke="currentColor"
+                  strokeWidth="1.15"
+                  strokeLinecap="round"
+                />
+              </svg>
+            </div>
+
+      <div className="min-w-0 flex-1">
+        <div className={css.row}><h2 className={css.eyebrow}>Atlas Insight</h2><small>Last 7 days</small></div>
+        <h3>{atlasInsight.title}</h3>
+        {atlasInsight.body && <p>{atlasInsight.body}</p>}
       </div>
-      <p>On track · Current streak <b>{current}</b> · Best in the last 28 days <b>{best}</b></p>
-      <p>Consecutive days at 80% or higher, measured over 28 days. Gaps interrupt verification.</p>
     </section>
-    <section className={css.card}><h2>Atlas Insight</h2><p>{insight(days)}</p></section>
   </div>;
 }

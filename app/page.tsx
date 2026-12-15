@@ -551,7 +551,6 @@ export default function AtlasApp() {
           {activePage ===
             "Progress" && (
             <Progress
-              taskHistory={taskHistory}
               toggleTask={id => setTasks(items => items.map(t => t.id === id ? {...t, completed: !t.completed} : t))}
               toggleHabit={(id,date) => setHabits(items => items.map(h => h.id !== id || h.createdAt > date ? h : {
                 ...h, completedDates: h.completedDates.includes(date)

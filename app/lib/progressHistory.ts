@@ -1,6 +1,5 @@
 import { calculateDailyScore } from "./dailyScore.ts";
 import type { Task, Habit } from "../components/Planning";
-import type { CloudTaskHistoryEvent } from "./data/cloudAtlasRepository";
 
 export const periods = { Week: "Last 7 days", Month: "Last 30 days", "3 Months": "Last 12 weeks", Year: "Last 12 months" };
 export type Period = keyof typeof periods;
@@ -9,10 +8,8 @@ export function dayKey(date: Date) {
   return [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
 }
 
-export function historyFor(today: Date, tasks: Task[], habits: Habit[], history: CloudTaskHistoryEvent[]) {
+export function historyFor(today: Date, tasks: Task[], habits: Habit[]) {
   // Corrections belong to the scheduled date, not the timestamp of the edit.
-  const reversals = new Set(history.filter(event => event.type === "uncompleted")
-    .map(event => event.taskDate + "/" + (event.taskCloudId || event.taskId)));
   const byDay = new Map<string, Task[]>();
   for (const task of tasks) {
     const list = byDay.get(task.date) ?? [];
@@ -29,14 +26,10 @@ export function historyFor(today: Date, tasks: Task[], habits: Habit[], history:
     const active = checks.filter(({habit}) => habit.createdAt <= key);
     const done = scheduled.filter(t => t.completed).length;
     const logged = active.filter(h => h.dates.has(key)).length;
-    const tracked = done + logged > 0 ||
-      scheduled.some(t => reversals.has(key+"/"+(t.cloudId || t.id))) ||
-      active.some(({habit}) => !!habit.completionMeta?.[key]?.deletedAt);
-    const total = scheduled.length + active.length;
+    const score = calculateDailyScore(done, scheduled.length, logged, active.length);
     days.push({
       key, date: new Date(cursor), done, scheduled: scheduled.length, logged, active: active.length,
-      score: tracked ? calculateDailyScore(done, scheduled.length, logged, active.length) : null,
-      strong: tracked && total > 0 && Math.round(100*(done+logged)/total) >= 80,
+      score, strong: score !== null && score >= 80,
     });
   }
   return days;
@@ -68,17 +61,51 @@ export function trend(days: Day[], period: Period) {
 }
 
 export function streaks(days: Day[]) {
-  let best=0, current=0;
-  for (const day of days.slice(-28)) {
-    current = day.strong ? current+1 : 0;
-    best = Math.max(best,current);
+  // Today can extend a streak now, but cannot break it until midnight.
+  const closed = days.at(-1)?.strong ? days : days.slice(0, -1);
+  let current = 0;
+  for (let i = closed.length - 1; i >= 0 && closed[i].strong; i--) current++;
+  let best = 0, run = 0;
+  for (const day of closed.slice(-28)) {
+    run = day.strong ? run + 1 : 0;
+    best = Math.max(best, run);
   }
-  return {current,best};
+  return { current, best };
 }
 
 export function insight(days: Day[]) {
-  const tracked = days.slice(-28).filter(d => d.score !== null);
-  if (tracked.length < 7) return "Atlas needs more tracked days for an insight. Record activity on at least 7 days in the last 28.";
-  const strong = tracked.filter(d=>d.strong).length;
-  return `You reached 80% completion on ${strong} of ${tracked.length} tracked days in the last 28 days.`;
+  const planned = (week: Day[]) => week.filter(d => d.score !== null);
+  const recent = planned(days.slice(-7));
+  const previous = planned(days.slice(-14, -7));
+  if (recent.length < 3 || recent.filter(d => d.done + d.logged > 0).length < 2) {
+    return {title: "Too little activity to compare yet.", body: ""};
+  }
+  const average = (week: Day[]) =>
+    Math.round(week.reduce((sum, d) => sum + (d.score ?? 0), 0) / week.length);
+  if (previous.length >= 3) {
+    const now = average(recent), before = average(previous);
+    if (Math.abs(now - before) >= 8) {
+      return {
+        title: `Your average Daily Score is ${now > before ? "up" : "down"} ${Math.abs(now - before)} points.`,
+        body: `You averaged ${now} across ${recent.length} planned days, compared with ${before} across ${previous.length} planned days in the previous week.`,
+      };
+    }
+  }
+  const sum = (field: "scheduled" | "done" | "active" | "logged") =>
+    recent.reduce((n, d) => n + d[field], 0);
+  if (recent.filter(d => d.scheduled > 0).length >= 3 && recent.filter(d => d.active > 0).length >= 3) {
+    const tasks = Math.round(100 * sum("done") / sum("scheduled"));
+    const habits = Math.round(100 * sum("logged") / sum("active"));
+    if (Math.abs(tasks - habits) >= 15) {
+      return {
+        title: tasks > habits ? "Task completion is ahead of habits." : "Habit completion is ahead of tasks.",
+        body: `You completed ${tasks}% of scheduled tasks and checked off ${habits}% of planned habits.`,
+      };
+    }
+  }
+  const strong = recent.filter(d => d.strong).length;
+  return {
+    title: `You reached 80% on ${strong} of ${recent.length} planned days.`,
+    body: `Your average Daily Score was ${average(recent)} out of 100.`,
+  };
 }

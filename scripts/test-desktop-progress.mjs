@@ -339,6 +339,9 @@ try {
   await page.getByRole("button", { name: "New goal", exact: true }).waitFor();
   const scroller = page.locator("[data-progress-scroll]");
   await page.getByText(/No goals yet/).filter({visible:true}).first().waitFor();
+  const chart=page.getByRole("region",{name:"Daily Score chart"});
+  await chart.getByRole("button",{name:today+" · Daily Score 0/100"}).waitFor();
+  assert.equal(await chart.getByRole("button",{name:/No plan/}).count(),6);
   const openGoal = async () => {
     await page.getByRole("button", { name: "New goal", exact: true }).click();
     await page.getByRole("dialog").waitFor();
@@ -565,32 +568,48 @@ try {
   await article.getByRole("button",{name:today+" · Not checked",exact:true}).waitFor();
   const percent = await article.getByRole("progressbar").getAttribute("aria-valuenow");
   await article.getByRole("checkbox",{name:/Second routine/}).check();
-  await article.getByRole("button",{name:today+" · Completed",exact:true}).waitFor();
+  await article.getByRole("button",{name:today+" · Checked",exact:true}).waitFor();
   assert.equal(await article.getByRole("progressbar").getAttribute("aria-valuenow"),percent);
   await article.getByRole("checkbox",{name:/Existing task/}).uncheck();
   assert.equal(await article.getByRole("progressbar").getAttribute("aria-valuenow"),percent);
   await routines.selectOption(tables.habits[0].id);
-  await article.getByRole("button",{name:yesterday+" · Completed",exact:true}).waitFor();
+  await article.getByRole("button",{name:yesterday+" · Checked",exact:true}).waitFor();
   const picker = page.getByRole("combobox",{name:"All goals"});
   await picker.selectOption(tables.goals[1].id);
   await measurable.waitFor();
-  await measurable.getByText(/Link a habit to see/).waitFor();
+  assert.equal(await measurable.getByText(/Habit history/).count(),0);
   await picker.selectOption(tables.goals[0].id);
-  const grid = page.getByRole("article").getByRole("button",{name:/^\d{4}-\d{2}-\d{2} · (Completed|Before start|Not checked|No tracking data)$/});
+  const grid = page.getByRole("article").getByRole("button",{name:/^\d{4}-\d{2}-\d{2} · (Checked|Before start|Not checked)$/});
   assert.equal(await grid.count(),91);
+  assert.equal(await grid.first().getAttribute("data-state"),"Before start");
+  assert.equal(await article.locator("output").count(),0);
   await grid.last().focus();
   await page.keyboard.press("ArrowLeft");
   assert(await grid.nth(83).evaluate(el=>document.activeElement===el));
+  assert.match(await article.locator("output").innerText(),/Before start/);
+  await page.keyboard.press("Escape");
+  assert.equal(await article.locator("output").count(),0);
+  const completion=page.getByRole("region",{name:"Weekly completion"});
+  assert.equal(await completion.getByRole("progressbar").count(),2);
+  assert.equal(await completion.getByRole("progressbar",{name:"Habits"}).getAttribute("aria-valuenow"),"100");
   for (const [width,height] of [[1920,1080],[1535,825],[1366,768],[1280,720],[1024,640],[960,540],[768,1024],[640,760],[390,720],[320,640]]) {
     await page.setViewportSize({width,height});
     await page.evaluate(()=>window.scrollTo(0,0));
     await pause(120);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width,"page width "+width);
     assert.equal(await scroller.evaluate(el=>getComputedStyle(el).scrollSnapType),"none");
+    if(width<=390) {
+      await chart.getByRole("button",{name:today+" · Daily Score 67/100"}).tap();
+      assert.match(await chart.locator("output").innerText(),/67\/100/);
+      await grid.last().tap();
+      assert.equal(await article.locator("output").innerText(),today+" · Checked");
+      await page.keyboard.press("Escape");
+      await page.evaluate(()=>window.scrollTo(0,0));
+    }
     await page.mouse.move(width-80,280);
     await page.mouse.wheel(0,300);
     await pause(200);
-    assert.ok(await page.evaluate(()=>scrollY>0),"document scroll "+width);
+    assert.ok(await page.evaluate(()=>scrollY>0 || document.documentElement.scrollHeight<=innerHeight),"document scroll "+width);
     await page.getByText("Atlas Insight",{exact:true}).scrollIntoViewIfNeeded();
     if(process.env.ATLAS_TEST_SCREENSHOTS && [1366,390].includes(width))
       await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/progress-"+width+".png",fullPage:true});
@@ -608,10 +627,21 @@ try {
   ]) {
     await page.getByRole("button", { name, exact: true }).click();
     assert.equal(
-      await page.getByText(text, { exact: true }).isVisible(),
+      await chart.getByText(text, { exact: true }).isVisible(),
       true,
       `${name}: graph period changes`,
     );
+    const points=chart.getByRole("button",{name:/^\d{4}-/});
+    assert.equal(await points.count(),name==="Week"?7:name==="Month"?30:12);
+    await points.last().hover();
+    assert.match(await chart.locator("output").innerText(),/67\/100/);
+    await points.first().tap();
+    assert.match(await chart.locator("output").innerText(),/No plan/);
+    await points.first().focus();
+    await page.keyboard.press("ArrowRight");
+    assert(await points.nth(1).evaluate(el=>document.activeElement===el));
+    await page.keyboard.press("Escape");
+    assert.equal(await chart.locator("output").count(),0);
   }
 
   const editedMilestoneCard = page.getByRole("article", { name: "Edited milestone outcome", exact: true });
