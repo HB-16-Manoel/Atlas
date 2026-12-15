@@ -1,6 +1,7 @@
 export type Mode = "countdown" | "stopwatch" | "pomodoro";
 
 export type Timer = {
+  face?: "Digital" | "Orbit" | "Flip" | "Roadsign";
   mode: Mode;
   phase: "work" | "break";
   countdown: number;

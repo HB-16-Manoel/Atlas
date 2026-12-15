@@ -123,3 +123,113 @@
   .focusGrid > .panel { padding-inline: 4px; }
   .field { max-width: 100%; }
 }
+.shell,.rail,.immersive,.fullClock{background:#0b0d12;color:#f0f3fa}
+.shell[data-dim=true]{filter:brightness(.72)}
+.main{max-width:none;padding:2.6vh 4vw 4vh}
+.rail{padding-inline:4vw}
+.rail button,.rail [aria-current]{background:none;border:none;color:#a0a9bb;border-radius:0;font-size:15px}
+.rail [aria-current]{color:white;box-shadow:0 9px 0 -7px #668bff}
+.header[data-section=Dashboard]{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.summary,.dashboard{grid-template-columns:1.22fr 1fr .9fr;gap:0}
+.summary{align-items:center;min-height:max(210px,29vh);margin:0;padding-bottom:12px}
+.readout time,.readout .digital,.digital{font-size:min(12vw,17vh);font-weight:400;line-height:1;letter-spacing:-.066em;font-variant-numeric:tabular-nums}
+.readout .digital[data-long=true]{font-size:min(7vw,12vh)}
+.readout .actions{justify-content:start;margin:14px 0 0}
+.actions .primary{background:#5276f5;padding:0 23px;min-height:48px}
+.readout button:not(.primary),.focus>.actions button,.header button:not(.primary){background:none;border:none;color:#a0a9bb}
+.fullClock{width:100vw;max-width:none;height:100dvh;max-height:none}
+.fullClock button{width:100%;height:100%;font-size:min(32vw,60vh);letter-spacing:-.065em;font-weight:350}
+.day{padding-inline:2.8vw 1vw;overflow-wrap:anywhere}
+.day h2{font-size:clamp(20px,1.95vw,36px);font-weight:550;letter-spacing:-.035em}
+.weather>button{min-height:48px;color:#c4cfe4;cursor:pointer;text-align:left;font-size:18px}
+.weather input{width:100%}
+.dial{position:relative;width:min(21vw,33vh);justify-self:center}
+.dial div{position:absolute;top:40%;width:100%;text-align:center;color:#a0a9bb;font-size:14px}
+.dial strong{color:white;font-size:min(3.6vw,7vh);font-weight:500;line-height:1.1}
+.dashboard{min-height:calc(64vh - 74px)}
+.dashboard .panel{border:0;border-top:1px solid #2a303b;background:none;border-radius:0;padding:3.7vh 0 0 2.8vw}
+.dashboard .panel:first-child{padding:3.7vh 2.8vw 0 0}
+.dashboard .habits{grid-area:1/2;padding-right:2.8vw;border-inline:1px solid #21262f}
+.dashboard h2,.timerSettings h2,.studioGrid h2{font-size:20px;letter-spacing:-.035em;font-weight:590}
+.widgetHeading,.dashboard .panel>h2{margin-bottom:16px}
+.taskRow{display:flex;align-items:center;border-top:1px solid #21262f;min-height:clamp(68px,11vh,112px)}
+.taskRow .check{flex:1;border:0}
+.taskRow button{color:#93adff;width:48px;min-height:48px;cursor:pointer}
+.taskList{max-height:max(280px,49vh)}
+.check input{appearance:none;display:grid;place-items:center;width:21px;height:21px;border:1px solid #7380a1;border-radius:6px;cursor:pointer}
+.taskRow input{border-radius:50%}
+.check input:checked{background:#7993ff;color:#0b0d12}
+.check input:checked:after{content:"✓";font-weight:700;font-size:13px}
+.habitGrid{grid-template-columns:1fr;gap:0}
+.habitGrid .check{min-height:clamp(48px,8vh,92px);border-color:#21262f}
+.event{position:relative;display:flex;flex-direction:column-reverse;align-items:start;gap:4px;justify-content:start;min-height:clamp(72px,14vh,174px);padding:16px 0 12px 26px;border:none}
+.event time{color:#93adff;font-family:monospace}
+.event:before{content:"";position:absolute;top:20px;left:1px;width:12px;height:12px;border:2px solid #57647c;border-radius:50%}
+.event:first-of-type:before{background:#668bff;border-color:#668bff}
+.event:not(:last-child):after{content:"";position:absolute;left:6px;top:38px;bottom:-14px;width:1px;background:#2a303b}
+.focus{max-width:none;position:relative}
+.focus>.actions{position:absolute;right:0;bottom:100%;margin-bottom:16px}
+.focus>.actions button:first-child{display:none}
+.focusGrid{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(390px,1fr);gap:4vw;align-items:center;min-height:calc(93dvh - 132px)}
+.focusGrid>.panel{border-right:1px solid #2a303b;border-radius:0;min-height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:12px}
+.timerSettings{margin:0;background:#11141b;border:1px solid #222734;border-radius:14px;padding:24px;text-align:left;width:100%;max-width:none}
+.timerSettings .actions{flex-wrap:nowrap;gap:4px}
+.timerSettings button{flex:1;padding:6px;min-width:0;font-size:14px}
+.timerSettings .field{display:flex;flex-direction:column;align-items:start;width:100%;min-width:0;color:#a0a9bb}
+.timerSettings .field input,.timerSettings .field select{width:100%;max-width:100%;color:white}
+.focusGrid .face{position:relative;margin:12px auto}
+.focusGrid .digital{font-size:min(12vw,23vh)}
+.focusGrid .digital[data-long=true]{font-size:min(8vw,16vh)}
+.focus .face:not([data-face=Orbit]):after{content:"";position:absolute;top:calc(100% + 15px);left:0;right:0;height:3px;background:linear-gradient(to right,#719bff var(--elapsed),#283040 var(--elapsed))}
+.face[data-face=Flip] span{background:linear-gradient(#303952 49%,#111520 49% 51%,#232c43 51%);padding:0 .075em .07em;margin:0 .025em;border-radius:.12em;display:inline-block}
+.face[data-face=Flip] .digital,.face[data-face=Roadsign] .digital{font-size:min(9vw,18vh)}
+.face[data-face=Roadsign]{background:#233255;border:4px double #aabaff;border-radius:14px;padding:12px}
+.face[data-face=Orbit]{background:conic-gradient(#7993ff var(--elapsed),#333d57 0);padding:4px;border-radius:50%}
+.face[data-face=Orbit] .digital{display:grid;place-items:center;aspect-ratio:1;width:min(36vw,37vh);background:#10121a;border-radius:50%;font-size:min(6vw,7vh)}
+.face[data-face=Orbit] .digital[data-long=true]{font-size:min(5vw,5vh)}
+.immersive .focusGrid{display:grid;grid-template-columns:1fr;min-height:0}
+.immersive .panel{border:0}
+.immersive .digital{font-size:min(21vw,40vh)}
+.immersive .face[data-face=Flip] .digital,.immersive .face[data-face=Roadsign] .digital{font-size:min(14vw,28vh)}
+.header .digital{font-size:24px}
+.projects{display:flex;gap:12px;flex-wrap:wrap;border-bottom:1px solid #2a303b;padding-bottom:12px}
+.projects button{padding:12px;border-radius:10px;cursor:pointer}
+.projects span{display:inline-grid;place-items:center;width:25px;height:25px;background:#2c3958;border-radius:6px;margin-right:8px}
+.projects [aria-pressed=true]{background:#1b2742;color:#aec2ff}
+.studioBanner,.studioGrid .panel{background:none;border:none;padding:18px 0}
+.studioBanner .field{position:absolute;clip-path:inset(50%);height:1px;width:1px;overflow:hidden}
+.studioBanner .field:focus-within{position:static;clip-path:none;width:auto;height:auto}
+.studioGrid{grid-template-columns:1fr 1.16fr;gap:3vw}
+.studioGrid .panel+.panel{border-left:1px solid #2a303b;padding-left:3vw;border-radius:0}
+.notes{min-height:clamp(175px,34vh,520px)}
+.settings{margin-inline:auto;max-width:672px}
+.header[data-section=Settings]{max-width:672px;margin-inline:auto}
+@media(max-height:690px){.timerSettings{padding:12px}.focusGrid>.panel{gap:4px}.main{padding-block:8px}.focus>.actions{margin-bottom:10px}}
+@media(max-width:899px){
+.summary,.dashboard{grid-template-columns:1fr 1fr;gap:12px}
+.dial{grid-column:1/-1;width:165px}
+.dashboard .habits{grid-area:1/2}
+.dashboard .panel:nth-child(2){grid-column:1/-1}
+.focusGrid,.studioGrid{grid-template-columns:minmax(0,1fr);gap:12px}
+.focusGrid>.panel,.studioGrid .panel+.panel{border:none;padding-inline:0}
+.timerSettings{max-width:540px;margin:auto}
+.focusGrid .digital{font-size:16vw}
+.focusGrid .digital[data-long=true]{font-size:10vw}
+.timerSettings button{font-size:12px;padding:3px}
+}
+@media(max-width:640px){
+.summary,.dashboard{display:flex;flex-direction:column;align-items:stretch}
+.dial{align-self:center}.dial strong{font-size:30px}
+.dashboard .panel,.dashboard .habits,.dashboard .panel:first-child,.day{padding:12px 0;border-inline:none}
+.readout time,.readout .digital{font-size:22vw}.readout .digital[data-long=true]{font-size:14vw}
+.timerSettings{padding:10px}.timerSettings .actions{flex-wrap:wrap}
+.projects{gap:4px}.projects button{font-size:14px;padding:6px}
+}
+.entry{margin-top:14px;padding-top:12px;border-top:1px solid #252b36;overflow-wrap:anywhere}
+.entry a{color:#93adff;font-size:14px}
+.entry .field{display:flex;flex-wrap:nowrap}
+.entry input[name]{width:100%;max-width:none;min-width:0}
+.entry button{min-height:44px;padding-inline:12px;cursor:pointer}
+.entry .taskRow{min-height:46px}
+.notes{min-height:clamp(150px,23vh,260px)}
+@media(max-width:899px){.studioGrid .panel+.panel{border:0;padding:0}}

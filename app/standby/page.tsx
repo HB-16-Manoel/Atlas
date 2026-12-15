@@ -58,7 +58,12 @@ function Digital({ timer }: { timer: Timer }) {
     };
   }, [timer]);
   const text = displayTime(timer, now);
-  return <div role="timer" aria-live="off" className={styles.digital} data-long={text.length > 5}>{text}</div>;
+  const progress = timer.mode === "stopwatch" ? elapsedAt(timer, now) % 60000 / 60000 : Math.min(1, elapsedAt(timer, now) / duration(timer));
+  return <div className={styles.face} data-face={timer.face ?? "Digital"} style={{ "--elapsed": progress * 100 + "%" } as React.CSSProperties}>
+    <div role="timer" aria-label={text} aria-live="off" className={styles.digital} data-long={text.length > 5}>
+      {timer.face === "Flip" ? [...text].map((c,i) => c === ":" ? c : <span key={i}>{c}</span>) : text}
+    </div>
+  </div>;
 }
 
 const TimerFace = Digital;
@@ -72,7 +77,8 @@ function pausedSnapshot(timer: Timer) {
   return timer.started === null ? timer : toggleTimer(timer, Date.now());
 }
 
-function Focus({ timer, save, tasks, linked, link }: {
+function Focus({ requested, timer, save, tasks, linked, link }: {
+  requested: string;
   timer: Timer;
   save: (timer: Timer) => void;
   tasks: Task[];
@@ -89,7 +95,7 @@ function Focus({ timer, save, tasks, linked, link }: {
     const timeout = window.setTimeout(() => setCopyStatus(""), 2200);
     return () => clearTimeout(timeout);
   }, [copyStatus]);
-  const [pending, setPending] = useState<{ mode: Mode } | { task: string } | null>(null);
+  const [pending, setPending] = useState<{ mode: Mode } | { task: string } | null>(requested ? {task:requested}:null);
   const dialog = useRef<HTMLDialogElement>(null);
   const confirmation = useRef<HTMLDialogElement>(null);
   const hide = useRef<number>(undefined);
@@ -154,7 +160,7 @@ function Focus({ timer, save, tasks, linked, link }: {
       <button onClick={() => setImmersive(false)}>Exit immersive</button>
     </div> : <div className={styles.actions} aria-label="Timer view">
       <button aria-pressed="true">Standard</button>
-      <button disabled={invalid} onClick={() => { setImmersive(true); setRevealed(false); }}>Immersive</button>
+      <button aria-label="Immersive" disabled={invalid} onClick={() => { setImmersive(true); setRevealed(false); }}>Immersive ↗</button>
     </div>}
     <div className={styles.focusGrid}>
       <div className={styles.panel}>
@@ -190,7 +196,7 @@ function Focus({ timer, save, tasks, linked, link }: {
           }}>Undo</button>
         </div>}
       </div>
-      {!immersive && <details className={styles.timerSettings}><summary>Timer setup</summary>
+      {!immersive && <section className={styles.timerSettings}><h2>Timer setup</h2>
         <div className={styles.actions} aria-label="Timer mode">
           {(["countdown", "stopwatch", "pomodoro"] as const).map((mode) =>
             <button key={mode} aria-pressed={timer.mode === mode} onClick={() => {
@@ -206,7 +212,7 @@ function Focus({ timer, save, tasks, linked, link }: {
             </>}
           </div>
           {timer.mode === "countdown" && <div className={styles.actions}>
-            {[5, 15, 25, 50].map((countdown) =>
+            {[15, 25, 45, 60].map((countdown) =>
               <button key={countdown} disabled={active} onClick={() => { replaceSession({ ...reset, countdown }); }}>{countdown} min</button>)}
           </div>}
           <p id="duration-help" className={styles.muted} role={invalid ? "alert" : undefined}>
@@ -224,7 +230,11 @@ function Focus({ timer, save, tasks, linked, link }: {
               <option key={task.cloudId} value={task.cloudId}>{task.text}</option>)}
           </select>
         </label>
-      </details>}
+      <label className={styles.field}>Timer face
+          <select value={timer.face ?? "Digital"} onChange={e => save({...timer, face:e.target.value as Timer["face"]})}>
+            {["Digital","Orbit","Flip","Roadsign"].map(f => <option key={f}>{f}</option>)}
+          </select>
+        </label></section>}
     </div>
   </>;
   return immersive
@@ -260,29 +270,44 @@ const projects = [
   { id: "School-Portal", name: "School Portal", repo: "School-Portal", description: "Henrique’s school portal." },
 ];
 
-type Commit = { sha: string; message: string; date: string; branch: string };
+type Commit = { recent?: Commit[]; sha: string; message: string; date: string; branch: string };
 
-function StationClock() {
-  const [now, setNow] = useState(() => new Date());
+function Weather({ storageKey }: { storageKey: string }) {
+  const [city,setCity] = useState(() => readLocal(storageKey, ""));
+  const [report,setReport] = useState("");
+  const picker = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    let timeout: number;
-    const update = () => {
-      window.clearTimeout(timeout);
-      const time = new Date();
-      setNow(time);
-      timeout = window.setTimeout(update, 60_000 - (time.getTime() % 60_000));
-    };
-    update();
-    document.addEventListener("visibilitychange", update);
-    return () => {
-      window.clearTimeout(timeout);
-      document.removeEventListener("visibilitychange", update);
-    };
-  }, []);
-  return <time className={styles.clock} dateTime={now.toISOString()}>
-    <span>{now.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" })}</span>
-    <strong>{now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}</strong>
-  </time>;
+    if (!city) return;
+    const controller = new AbortController();
+    const options = {signal:controller.signal};
+    async function refresh() {
+      try {
+        const places = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?count=1&name="+encodeURIComponent(city), options)).json();
+        const place = places.results?.[0];
+        if (!place) throw Error();
+        const current = (await (await fetch("https://api.open-meteo.com/v1/forecast?current=temperature_2m,weather_code&latitude="+place.latitude+"&longitude="+place.longitude,options)).json()).current;
+        const code = current.weather_code;
+        const sky = code===0?"Clear":code<=2?"Partly cloudy":code===3?"Cloudy":code<=48?"Fog":code>=95?"Storms":(code>=71&&code<=77)||code>=85?"Snow":"Rain";
+        if (!controller.signal.aborted) setReport(Math.round(current.temperature_2m)+"°C · "+sky+" · "+place.name);
+      } catch { if(!controller.signal.aborted)setReport("Weather unavailable · Change city"); }
+    }
+    void refresh();
+    const interval=setInterval(refresh,1800000);
+    return ()=>{clearInterval(interval);controller.abort();};
+  },[city]);
+  return <div className={styles.weather}>
+    <button onClick={()=>picker.current?.showModal()}>☁ {city ? report || "Checking weather…" : "Set weather city"}</button>
+    <dialog ref={picker} className={styles.confirm}>
+      <form method="dialog" onSubmit={e=>{
+        const next=String(new FormData(e.currentTarget).get("city")??"").trim();
+        if(next!==city){setReport("");setCity(next);writeLocal(storageKey,next);}
+      }}>
+        <label className={styles.field}>Weather city<input name="city" defaultValue={city} maxLength={80}/></label>
+        <p className={styles.muted}>City sent to <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open-Meteo</a>. Leave blank to disable.</p>
+        <div className={styles.actions}><button type="button" onClick={()=>picker.current?.close()}>Cancel</button><button>Save</button></div>
+      </form>
+    </dialog>
+  </div>;
 }
 
 function Studio({ storageKey, onStorageError }: { storageKey: string; onStorageError: () => void }) {
@@ -296,7 +321,7 @@ function Studio({ storageKey, onStorageError }: { storageKey: string; onStorageE
 
   useEffect(() => {
     const controller = new AbortController();
-    void fetch("/standby/commit", { signal: controller.signal })
+    void fetch("/standby/commit?project="+encodeURIComponent(id), { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("GitHub unavailable");
         const result = await response.json() as Commit;
@@ -304,41 +329,60 @@ function Studio({ storageKey, onStorageError }: { storageKey: string; onStorageE
       })
       .catch(() => { if (!controller.signal.aborted) setCommit("error"); });
     return () => controller.abort();
-  }, []);
+  }, [id]);
 
   return <section aria-label="Studio">
+    <div className={styles.projects}>{projects.map(item=><button key={item.id} aria-pressed={id===item.id} onClick={()=>{
+      if(item.id===id)return;
+      setCommit(null);select(item.id);
+      if(!writeLocal(storageKey+":project",item.id))onStorageError();
+    }}><span aria-hidden="true">{item.name[0]}</span>{item.name}</button>)}</div>
     <div className={styles.studioBanner}>
       <div><h2>{project.name}</h2><p className={styles.muted}>{project.description}</p>
         {id === "Atlas" && commit && commit !== "error" && <p className={styles.eyebrow}>{commit.branch}</p>}
       </div>
-      <label className={styles.field}>Project
-        <select value={id} onChange={(event) => {
-          select(event.target.value);
-          if (!writeLocal(storageKey + ":project", event.target.value)) onStorageError();
-        }}>
-          {projects.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
-      </label>
     </div>
     <div className={styles.studioGrid}>
       <article className={styles.panel}>
-        <h2>Latest commit</h2>
-        {id !== "Atlas" ? <p className={styles.muted}>Commit details are available to repository members on GitHub.</p>
-          : commit === "error" ? <p role="status">GitHub is temporarily unavailable.</p>
-          : !commit ? <p role="status">Loading latest commit…</p>
-          : <>
-            <p className={styles.commitMessage}>{commit.message.split("\n")[0]}</p>
-            <p className={styles.muted}>{commit.branch} · <time dateTime={commit.date}>{new Date(commit.date).toLocaleString()}</time></p>
-            <a className={styles.projectLink} href={`${repo}/commit/${commit.sha}`}>{commit.sha.slice(0, 7)} ↗</a>
-          </>}
+        <h2>Recent activity</h2>
+        {commit === "error" ? <p role="status">Commit details unavailable. Check GitHub for access.</p>
+          : !commit ? <p role="status">Loading recent commits…</p>
+          : (commit.recent ?? [commit]).map(entry=><div key={entry.sha} className={styles.entry}>
+            <p className={styles.commitMessage}>{entry.message.split("\n")[0]}</p>
+            <a href={repo+"/commit/"+entry.sha}>{entry.sha.slice(0,7)} · {new Date(entry.date).toLocaleString()}</a>
+          </div>)}
+        {project.href && <div className={styles.entry}><h2>Deployment</h2><Link href="/">Open Atlas ↗</Link></div>}
       </article>
-      <ProjectNotes key={id} noteKey={`${storageKey}:studio:${id}:notes`}
-        legacyKey={id === "Atlas" ? `${storageKey}:notes` : undefined} onStorageError={onStorageError} />
+      <div className={styles.panel}>
+        <ProjectNotes key={id} noteKey={`${storageKey}:studio:${id}:notes`}
+          legacyKey={id === "Atlas" ? `${storageKey}:notes` : undefined} onStorageError={onStorageError} />
+        <ProjectChecklist key={"checks-"+project.repo} storageKey={storageKey+":studio:"+id+":checks"} onStorageError={onStorageError}/>
+      </div>
     </div>
     <div className={styles.studioLinks}>
       <a href={repo}>GitHub ↗</a>
       {project.href && <Link href={project.href}>Open project ↗</Link>}
     </div>
+  </section>;
+}
+
+function ProjectChecklist({ storageKey, onStorageError }: { storageKey:string; onStorageError:()=>void }) {
+  const [items,setItems]=useState(()=>readLocal<{title:string;done:boolean}[]>(storageKey,[]));
+  function update(next: typeof items){
+    setItems(next);
+    if(!writeLocal(storageKey,next))onStorageError();
+  }
+  return <section className={styles.entry}>
+    <h2>Project tasks</h2>
+    <form className={styles.field} onSubmit={e=>{
+      e.preventDefault();
+      const title=String(new FormData(e.currentTarget).get("title")??"").trim();
+      if(title){update([...items,{title,done:false}]);e.currentTarget.reset();}
+    }}><input name="title" aria-label="New project task" placeholder="Add on this device" maxLength={150}/><button>Add</button></form>
+    {items.map((item,i)=><div className={styles.taskRow} key={i}>
+      <label className={styles.check}><input type="checkbox" checked={item.done} onChange={()=>update(items.map((t,j)=>i===j?{...t,done:!t.done}:t))}/>{item.title}</label>
+      <button aria-label={"Remove "+item.title} onClick={()=>update(items.filter((_,j)=>j!==i))}>×</button>
+    </div>)}
   </section>;
 }
 
@@ -366,7 +410,7 @@ function ProjectNotes({ noteKey, legacyKey, onStorageError }: {
       node.removeEventListener("blur", remember);
     };
   }, [noteKey]);
-  return <label className={styles.panel}>
+  return <label>
     <strong>Development notes</strong>
     <textarea ref={editor} className={styles.notes}
       onScroll={(e) => {
@@ -453,7 +497,15 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
   const score = calculateDailyScore(tasks.filter((task) => task.completed).length, tasks.length,
     habits.filter((habit) => habit.completedDates.includes(todayKey)).length, habits.length);
 
-  return <div className={styles.shell}>
+  const [requested,setRequested]=useState("");
+  const expanded = useRef<HTMLDialogElement>(null);
+  const [dim,setDim] = useState(()=>readLocal(key+":dim",false));
+  const active = activeSession(timer) || !!phaseMessage(timer);
+  const clock = now.toLocaleTimeString(undefined,{hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
+  const holiday = ({"10-31":"Halloween","12-25":"Christmas Day","01-01":"New Year’s Day","12-31":"New Year’s Eve"} as Record<string,string>)[todayKey.slice(5)];
+  const dayEvents = ready ? getUpcomingEvents(data.events,now,undefined,Infinity).filter(item=>item.date===todayKey):[];
+  const next = dayEvents.find(item=>item.event.time && new Date(item.date+"T"+item.event.time)>=now);
+  return <div className={styles.shell} data-dim={dim}>
     <nav className={styles.rail} aria-label="Standby">
       <div className={styles.brand}>
         <Image src="/atlas-icon-512.png" alt="" width={40} height={40} />
@@ -461,21 +513,21 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
       </div>
       <div className={styles.modes}>{navigation.map(({ name, icon }) =>
         <button key={name} aria-current={section === name ? "page" : undefined}
-          onClick={() => setSection(name)}>
+          onClick={() => {setRequested("");setSection(name);}}>
           <span className={styles.navIcon} aria-hidden="true">{icon}</span><span>{name}</span>
         </button>)}</div>
       <button className={styles.gear} aria-label="Settings" aria-current={section === "Settings" ? "page" : undefined}
-        onClick={() => setSection("Settings")}>⚙</button>
+        onClick={() => {setRequested("");setSection("Settings");}}>☷ Settings</button>
     </nav>
     <main className={styles.main}>
-      <header className={styles.header}><h1>{section}</h1>
-        {section === "Dashboard" && <StationClock />}
-        {section === "Studio" && timer.mode === "pomodoro" && (timer.finished || activeSession(timer)) &&
+      <header className={styles.header} data-section={section}><h1>{section}</h1>
+
+        {section === "Studio" && active &&
           <div className={styles.actions}>
-            <span role="status">{phaseMessage(timer) || (timer.phase === "work" ? "Work" : "Break")}</span>
+            <span role="status">{phaseMessage(timer)}</span><TimerFace timer={{...timer,face:"Digital"}}/>
             <button onClick={() => setSection("Focus")}>Open Focus</button>
-            {timer.finished && <button className={styles.primary} onClick={() => saveTimer(toggleTimer(timer, Date.now()))}>
-              Start {timer.phase}
+            {<button className={styles.primary} onClick={() => saveTimer(toggleTimer(timer, Date.now()))}>
+              {timer.finished ? "Start "+timer.phase : timer.started!==null?"Pause":"Resume"}
             </button>}
           </div>}
       </header>
@@ -488,30 +540,49 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
         </div>}
       {section === "Dashboard" && <>
         <div className={styles.summary}>
-          <div className={`${styles.panel} ${styles.overview}`}><p className={styles.eyebrow}>Today</p>
-            <h2>Your day, at a glance</h2>
-            <span className={styles.muted}>Daily Score </span>
-            <strong className={styles.score}>{score ?? "—"}</strong><span className={styles.muted}> / 100</span>
-            {score !== null && <progress className={styles.progress} max={100} value={score} aria-label="Daily Score" />}
+          <div className={styles.readout}>
+            {active ? <TimerFace timer={{...timer,face:"Digital"}}/> : <time dateTime={now.toISOString()}>{clock}</time>}
+            <div className={styles.actions}>
+              <button className={styles.primary} onClick={()=>saveTimer(toggleTimer(timer,Date.now()))}>{active ? timer.started!==null?"Pause":timer.finished?"Start":"Resume":"▶  Start focus"}</button>
+              <button aria-label="Open Focus" onClick={()=>setSection("Focus")}>{active?"Open Focus ↗":"↗"}</button>
+              {active?<span>{clock}</span>:<button aria-label="Expand clock" onClick={()=>expanded.current?.showModal()}>⛶</button>}
+            </div>
+            <dialog ref={expanded} className={styles.fullClock}><button aria-label="Close clock" onClick={()=>expanded.current?.close()}>{clock}</button></dialog>
           </div>
-          <button className={styles.timerCard} onClick={() => setSection("Focus")} aria-label="Open Focus">
-            <span className={styles.eyebrow}>Focus · {timer.mode === "pomodoro" ? timer.phase : timer.mode}</span>
-            <TimerFace timer={timer} />
-            <span className={styles.muted}>{phaseMessage(timer) || (timer.finished ? "Finished" : timer.started !== null ? "Running" : timer.elapsed ? "Paused" : "Ready")}</span>
-            <span aria-hidden="true" className={styles.timerArrow}>↗</span>
-          </button>
+          <div className={styles.day}>
+            <h2>{now.toLocaleDateString(undefined,{weekday:"long",day:"numeric",month:"long"})}</h2>
+            <Weather storageKey={key+":weather"}/>
+            {holiday && <p>{holiday}</p>}
+            {ready && <p className={styles.muted}>{dayEvents.length} event{dayEvents.length===1?"":"s"} today{next && " · "+next.event.time+" "+next.event.title}</p>}
+            <p className={styles.muted}>{phaseMessage(timer) || (active ? (linkedTask?.text || timer.mode) : timer.finished ? "Countdown complete":"")}</p>
+          </div>
+          <div className={styles.dial}>
+            <svg viewBox="0 0 220 154" fill="none" strokeWidth="7" strokeLinecap="round" aria-hidden="true">
+              <path d="M24 134 A89 89 0 1 1 196 134" stroke="#282e39"/>
+              {!!score && <path d="M24 134 A89 89 0 1 1 196 134" pathLength="100" stroke="#668bff" strokeDasharray={score+" 100"}/>}
+              {score!==null && <circle cx="24" cy="134" r="6" fill="white" stroke="#668bff" strokeWidth="3" transform={`rotate(${score*2.098} 110 111.087)`}/>}
+            </svg>
+            <div>Daily Score<br/><strong>{score??"—"}</strong> / 100</div>
+            {score!==null && <progress className="sr-only" max={100} value={score} aria-label="Daily Score"/>}
+          </div>
         </div>
         {ready && <div className={styles.dashboard}>
           <section className={styles.panel}>
-            <div className={styles.widgetHeading}><h2>Today’s tasks</h2>
+            <div className={styles.widgetHeading}><h2>Tasks</h2>
               <span className={styles.muted}>{tasks.filter((task) => !task.completed).length} remaining</span>
             </div><div className={styles.taskList} tabIndex={tasks.length > 4 ? 0 : undefined} aria-label="Today’s task list">
             {tasks.length === 0 && <p className={styles.muted}>No tasks planned.</p>}
-            {tasks.map((task) => <label key={task.id} className={styles.check}>
+            {tasks.map((task) => <div className={styles.taskRow} key={task.id}><label className={styles.check}>
               <input type="checkbox" checked={task.completed} onChange={() => data.setTasks((items) =>
                 items.map((item) => item.id === task.id ? { ...item, completed: !item.completed } : item))} />
               <span>{task.text}</span>
-            </label>)}
+            </label>
+              {!task.completed && task.cloudId && <button aria-label={"Focus on "+task.text} onClick={()=>{
+                if(!activeSession(timer)||!visibleLink) saveLink(task.cloudId!);
+                else if(visibleLink!==task.cloudId){setRequested(task.cloudId!);}
+                setSection("Focus");
+              }}>▶</button>}
+            </div>)}
           </div></section>
             <section className={styles.panel}><h2>Upcoming events</h2>
               {events.length === 0 && <p className={styles.muted}>No events in the next 60 days.</p>}
@@ -525,7 +596,7 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
               </div>)}
             </section>
             <section className={`${styles.panel} ${styles.habits}`}>
-              <div className={styles.widgetHeading}><h2>Today’s habits</h2>
+              <div className={styles.widgetHeading}><h2>Habits</h2>
                 <span className={styles.muted}>{habits.filter((habit) => habit.completedDates.includes(todayKey)).length} / {habits.length} complete</span>
               </div><div className={styles.habitGrid}>
               {habits.length === 0 && <p className={styles.muted}>No active habits.</p>}
@@ -542,7 +613,7 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
             </div></section>
         </div>}
       </>}
-      {section === "Focus" && <Focus timer={timer} save={saveTimer}
+      {section === "Focus" && <Focus requested={requested} timer={timer} save={saveTimer}
         tasks={ready ? data.tasks : []} linked={visibleLink} link={saveLink}
         />
       }
@@ -550,6 +621,7 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
       {section === "Settings" && <div className={styles.settings}>
         <Settings dataSource={data.dataSource} syncStatus={data.syncStatus}
           syncMessage={data.syncMessage} standby />
+        <label className={styles.field}>Display<select value={dim?"Dim":"Standard"} onChange={e=>{const value=e.target.value==="Dim";setDim(value);writeLocal(key+":dim",value);}}><option>Standard</option><option>Dim</option></select></label>
       </div>}
     </main>
   </div>;
