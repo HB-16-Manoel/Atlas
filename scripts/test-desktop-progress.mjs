@@ -203,6 +203,8 @@ try {
   });
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto(`${origin}/versions/1.0.0`);
+  await page.getByText("Sign in to open saved versions.").waitFor();
   await page.goto(`${origin}/standby`);
   await page.getByRole("heading", { name: "Atlas Standby" }).waitFor();
   assert.equal(await page.getByRole("checkbox").count(), 0);
@@ -219,6 +221,73 @@ try {
   console.log(
     "PASS: email/password login and authenticated data initialization",
   );
+  const badge = page.getByRole("button",{name:/^Atlas (v|Early V2)/});
+  const versions = page.getByRole("dialog",{name:"Atlas versions"});
+  await badge.click();
+  const choices = await versions.getByRole("link").evaluateAll(links=>links.map(a=>a.getAttribute("href")));
+  assert.equal(choices[0],"/");
+  assert.equal(new Set(choices).size,choices.length);
+  assert(choices.includes("/versions/1.0.0"));
+  if(process.env.ATLAS_TEST_SCREENSHOTS)
+    await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/versions.png"});
+  await page.keyboard.press("Escape");
+  assert(await badge.evaluate(el=>document.activeElement===el));
+  const openRelease = async path => {
+    await badge.click();
+    await versions.locator('a[href="'+path+'"]').click();
+    await page.waitForURL(origin+path);
+    await badge.waitFor();
+  };
+  await openRelease("/versions/2.2.5");
+  await page.getByRole("button",{name:"Progress",exact:true}).click();
+  await page.getByText("Analytics",{exact:true}).first().waitFor();
+  await page.reload();
+  await page.getByText("Existing task",{exact:true}).first().waitFor();
+  await page.getByRole("button",{name:"Settings",exact:true}).click();
+  await page.getByRole("switch",{name:"Standby mode"}).click();
+  await page.waitForURL(origin+"/versions/2.2.5/standby");
+  await page.getByRole("button",{name:"Dashboard",exact:true}).click();
+  const archivedTask=page.getByRole("checkbox",{name:"Existing task"});
+  await archivedTask.check();
+  for(let i=0;i<40 && !tables.tasks[0].completed_at;i++) await pause(100);
+  assert.ok(tables.tasks[0].completed_at,"V2 edits use the cloud repository");
+  await archivedTask.uncheck();
+  for(let i=0;i<40 && tables.tasks[0].completed_at;i++) await pause(100);
+  assert.equal(tables.tasks[0].completed_at,null);
+  await page.getByRole("navigation",{name:"Standby"}).getByRole("button",{name:"Settings"}).click();
+  await page.getByRole("switch",{name:"Standby mode"}).click();
+  await page.waitForURL(origin+"/versions/2.2.5");
+  await openRelease("/versions/1.0.0");
+  await page.getByText(/On this device only/).waitFor();
+  assert.equal(await page.getByText("Existing task",{exact:true}).count(),0);
+  const v1Key = "atlas-v1:"+userId+":tasks";
+  await page.waitForFunction(k=>localStorage.getItem(k)==="[]",v1Key);
+  await page.evaluate(([k,date])=>localStorage.setItem(k,JSON.stringify([{id:4,text:"V1 local task",date,completed:false,order:0}])),[v1Key,today]);
+  await page.reload();
+  await page.getByText("V1 local task",{exact:true}).first().waitFor();
+  assert.equal(tables.tasks.length,1);
+  await openRelease("/");
+  await page.getByText("Existing task",{exact:true}).first().waitFor();
+  assert.equal(await page.getByText("V1 local task",{exact:true}).count(),0);
+  for(const path of choices.slice(1)) {
+    await page.goto(origin+path);
+    await badge.waitFor();
+    if(!path.endsWith("/1.0.0")) await page.getByText("Existing task",{exact:true}).first().waitFor();
+    await badge.click();
+    assert.equal(await versions.locator('a[aria-current="page"]').getAttribute("href"),path);
+    await page.keyboard.press("Escape");
+  }
+  await page.goto(origin+"/versions/no-such-version");
+  await page.getByText("This version is unavailable.").waitFor();
+  await page.goto(origin+"/");
+  await page.setViewportSize({width:390,height:720});
+  await page.getByRole("button",{name:"Open Settings"}).tap();
+  await badge.tap();
+  await versions.getByRole("link",{name:/Latest/}).waitFor();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({width:1440,height:900});
+  assert.deepEqual(pageErrors,[]);
+  console.log("PASS: all",choices.length,"versions, local V1 isolation, V2 accounts, archived Standby, refresh, mobile and return to latest");
   const annualDate = new Date();
   annualDate.setDate(annualDate.getDate() + 3);
   const oldEventDate = `2020-${String(annualDate.getMonth() + 1).padStart(2, "0")}-${String(annualDate.getDate()).padStart(2, "0")}`;

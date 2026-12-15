@@ -1,0 +1,25 @@
+.badge {
+  display:inline-flex; align-self:center; align-items:center; gap:6px; min-height:32px;
+  padding:6px 12px; border:1px solid #ffffff14; border-radius:9px;
+  color:#d4daee; background:#0d0f18; font-size:11px; font-weight:500; letter-spacing:.025em;
+  box-shadow:-3px -3px 7px #ffffff09,3px 3px 7px #0005; cursor:pointer;
+}
+.badge svg {color:#8995b6}
+.badge:hover {border-color:#8ea4ff66; color:white}
+.dialog { margin:auto; width:min(420px,92vw); max-height:90dvh; background:transparent; color:#f2f4ff; }
+.dialog::backdrop { background:#040610b8; }
+.panel { display:flex; flex-direction:column; gap:12px; padding:16px; border:1px solid #ffffff1c;
+  border-radius:18px; background:#171a26; max-height:90dvh; text-align:left; }
+.panel header { display:flex; justify-content:space-between; align-items:center; }
+.panel h2 {font-size:19px; font-weight:600; letter-spacing:-.03em}
+.panel header button {width:36px; height:36px; color:#b7bdd4; cursor:pointer; font-size:22px; border-radius:8px}
+.panel p,.panel small { color:#afb8d1; font-size:13px; line-height:1.5; }
+.panel small {font-size:12px}
+.list {overflow-y:auto; overscroll-behavior:contain; border-block:1px solid #ffffff14; scrollbar-width:thin; min-height:54px}
+.row {display:grid; grid-template-columns:72px 1fr 16px; gap:8px; align-items:center; border-radius:10px; padding:12px; min-height:48px; font-size:13px; color:#b3bdd8}
+.row strong {font-weight:600; color:#f2f4ff; font-variant-numeric:tabular-nums}
+.row:hover,.panel header button:hover {background:#ffffff0a}
+.row[aria-current] {background:#5b7cff22; color:#adc0ff}
+.badge:focus-visible,.panel :is(a,button):focus-visible {outline:2px solid #94abff; outline-offset:-2px}
+@media(max-width:767px){.badge{min-height:44px;font-size:13px}}
+@media(max-height:470px){.panel small,.panel p{font-size:11px}.panel{padding:10px;gap:4px}.panel small{display:none}}

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useSettingsTarget } from "./SettingsTarget";
+import { VersionButton } from "./VersionButton";
 import Link from "next/link";
 import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { useAuth } from "./AuthProvider";
@@ -161,6 +162,7 @@ export default function Settings({
           </div>
         )}
       </section>
+      {!standby && <div className="mt-4 text-center md:hidden"><VersionButton syncStatus={syncStatus} /></div>}
       {showLogout && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 px-4" onMouseDown={(event) => { if (event.target === event.currentTarget && !signingOut) setShowLogout(false); }}>
           <div role="dialog" aria-modal="true" aria-labelledby="logout-title" aria-describedby="logout-description" className="w-full max-w-sm rounded-2xl border border-white/10 bg-[#171A26] p-5 shadow-2xl shadow-black/40">

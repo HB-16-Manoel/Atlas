@@ -1,0 +1,111 @@
+import { calculateDailyScore } from "@/app/_versions/snapshots/2.1.11/dailyScore";
+import type { Task, Habit } from "@/app/components/Planning";
+
+export const periods = { Week: "Last 7 days", Month: "Last 30 days", "3 Months": "Last 12 weeks", Year: "Last 12 months" };
+export type Period = keyof typeof periods;
+
+export function dayKey(date: Date) {
+  return [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
+}
+
+export function historyFor(today: Date, tasks: Task[], habits: Habit[]) {
+  // Corrections belong to the scheduled date, not the timestamp of the edit.
+  const byDay = new Map<string, Task[]>();
+  for (const task of tasks) {
+    const list = byDay.get(task.date) ?? [];
+    list.push(task);
+    byDay.set(task.date, list);
+  }
+  const checks = habits.map(habit => ({ habit, dates: new Set(habit.completedDates) }));
+  const days = [];
+  const cursor = new Date(today.getFullYear(), today.getMonth()-11, 1, 12);
+  const end = dayKey(today);
+  for (; dayKey(cursor) <= end; cursor.setDate(cursor.getDate()+1)) {
+    const key = dayKey(cursor);
+    const scheduled = byDay.get(key) ?? [];
+    const active = checks.filter(({habit}) => habit.createdAt <= key);
+    const done = scheduled.filter(t => t.completed).length;
+    const logged = active.filter(h => h.dates.has(key)).length;
+    const score = calculateDailyScore(done, scheduled.length, logged, active.length);
+    days.push({
+      key, date: new Date(cursor), done, scheduled: scheduled.length, logged, active: active.length,
+      score, strong: score !== null && score >= 80,
+    });
+  }
+  return days;
+}
+
+export type Day = ReturnType<typeof historyFor>[number];
+
+export function trend(days: Day[], period: Period) {
+  const groups: Day[][] = [];
+  if (period === "Year") {
+    for (const day of days) {
+      if (groups.at(-1)?.[0].key.slice(0,7) !== day.key.slice(0,7)) groups.push([]);
+      groups[groups.length-1].push(day);
+    }
+  } else {
+    const size = period === "3 Months" ? 7 : 1;
+    const recent = days.slice(period === "Week" ? -7 : period === "Month" ? -30 : -84);
+    for (let i=0; i<recent.length; i+=size) groups.push(recent.slice(i,i+size));
+  }
+  return groups.map(group => {
+    const scores = group.flatMap(d => d.score === null ? [] : [d.score]);
+    const start = group[0], end = group[group.length-1];
+    const label = end.date.toLocaleDateString("en-US", period==="Week" ? {weekday:"short"} :
+      period==="Year" ? {month:"short"} : {month:"short",day:"numeric"});
+    return { label, range: start===end ? start.key : start.key+" – "+end.key,
+      tracked: scores.length, total: group.length,
+      score: scores.length ? Math.round(scores.reduce((a,b)=>a+b,0)/scores.length) : null };
+  });
+}
+
+export function streaks(days: Day[]) {
+  // Today can extend a streak now, but cannot break it until midnight.
+  const closed = days.at(-1)?.strong ? days : days.slice(0, -1);
+  let current = 0;
+  for (let i = closed.length - 1; i >= 0 && closed[i].strong; i--) current++;
+  let best = 0, run = 0;
+  for (const day of closed.slice(-28)) {
+    run = day.strong ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return { current, best };
+}
+
+export function insight(days: Day[]) {
+  const planned = (week: Day[]) => week.filter(d => d.score !== null);
+  const recent = planned(days.slice(-7));
+  const previous = planned(days.slice(-14, -7));
+  if (recent.length < 3 || recent.filter(d => d.done + d.logged > 0).length < 2) {
+    return {title: "Too little activity to compare yet.", body: ""};
+  }
+  const average = (week: Day[]) =>
+    Math.round(week.reduce((sum, d) => sum + (d.score ?? 0), 0) / week.length);
+  if (previous.length >= 3) {
+    const now = average(recent), before = average(previous);
+    if (Math.abs(now - before) >= 8) {
+      return {
+        title: `Your average Daily Score is ${now > before ? "up" : "down"} ${Math.abs(now - before)} points.`,
+        body: `You averaged ${now} across ${recent.length} planned days, compared with ${before} across ${previous.length} planned days in the previous week.`,
+      };
+    }
+  }
+  const sum = (field: "scheduled" | "done" | "active" | "logged") =>
+    recent.reduce((n, d) => n + d[field], 0);
+  if (recent.filter(d => d.scheduled > 0).length >= 3 && recent.filter(d => d.active > 0).length >= 3) {
+    const tasks = Math.round(100 * sum("done") / sum("scheduled"));
+    const habits = Math.round(100 * sum("logged") / sum("active"));
+    if (Math.abs(tasks - habits) >= 15) {
+      return {
+        title: tasks > habits ? "Task completion is ahead of habits." : "Habit completion is ahead of tasks.",
+        body: `You completed ${tasks}% of scheduled tasks and checked off ${habits}% of planned habits.`,
+      };
+    }
+  }
+  const strong = recent.filter(d => d.strong).length;
+  return {
+    title: `You reached 80% on ${strong} of ${recent.length} planned days.`,
+    body: `Your average Daily Score was ${average(recent)} out of 100.`,
+  };
+}

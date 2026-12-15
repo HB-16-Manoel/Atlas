@@ -17,7 +17,7 @@ import SettingsIcon from "./components/SettingsIcon";
 import { useSettingsTarget } from "./components/SettingsTarget";
 import Settings from "./components/Settings";
 import { useAtlasData } from "./hooks/useAtlasData";
-import { version } from "../package.json";
+import { VersionButton } from "./components/VersionButton";
 
 function AtlasLogo({
   compact = false,
@@ -309,9 +309,11 @@ function DesktopNavItem({
 }
 
 function DesktopSidebar({
+  syncStatus,
   activePage,
   onSelect,
 }: {
+  syncStatus: string;
   activePage: string;
   onSelect: (page: DesktopPage) => void;
 }) {
@@ -359,9 +361,7 @@ function DesktopSidebar({
             </div>
           </div>
         </div>
-        <div className="self-center rounded-lg border border-white/[0.05] bg-[#0D0F18] px-3 py-1.5 text-center text-[11px] font-medium tracking-wide text-white/65 shadow-[-3px_-3px_7px_rgba(255,255,255,0.035),3px_3px_7px_rgba(0,0,0,0.35)]">
-          Atlas <span className="text-white/85">v{version}</span>
-        </div>
+        <VersionButton syncStatus={syncStatus} />
       </div>
     </aside>
   );
@@ -439,6 +439,7 @@ export default function AtlasApp() {
          * ==================================================== */}
 
         <DesktopSidebar
+          syncStatus={syncStatus}
           activePage={activePage}
           onSelect={setActivePage}
         />
