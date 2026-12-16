@@ -45,16 +45,21 @@ export function trend(days: Day[], period: Period) {
       groups[groups.length-1].push(day);
     }
   } else {
+    // Match the Sunday start used by the weekly Completion card.
     const size = period === "3 Months" ? 7 : 1;
-    const recent = days.slice(period === "Week" ? -7 : period === "Month" ? -30 : -84);
+    const elapsedWeekDays = (days.at(-1)?.date.getDay() ?? 0) + 1;
+    const recent = days.slice(period === "Week" ? -7 : period === "Month" ? -30 : -(77 + elapsedWeekDays));
     for (let i=0; i<recent.length; i+=size) groups.push(recent.slice(i,i+size));
   }
   return groups.map(group => {
     const scores = group.flatMap(d => d.score === null ? [] : [d.score]);
     const start = group[0], end = group[group.length-1];
-    const label = end.date.toLocaleDateString("en-US", period==="Week" ? {weekday:"short"} :
+    const partial = period==="3 Months" && group.length<7;
+    const shortDate = (date:Date)=>date.toLocaleDateString("en-US",{month:"short",day:"numeric"});
+    const label = period==="3 Months" ? (partial ? "This wk" : shortDate(start.date)) : end.date.toLocaleDateString("en-US", period==="Week" ? {weekday:"short"} :
       period==="Year" ? {month:"short"} : {month:"short",day:"numeric"});
-    return { label, range: start===end ? start.key : start.key+" – "+end.key,
+    const weekRange = start.date.toLocaleDateString("en-US",{month:"short",day:"numeric",...(start.date.getFullYear()!==end.date.getFullYear()?{year:"numeric" as const}:{})})+" – "+end.date.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
+    return { label, range: period==="3 Months" ? weekRange+(partial?" · Week so far":"") : start===end ? start.key : start.key+" – "+end.key,
       tracked: scores.length, total: group.length,
       score: scores.length ? Math.round(scores.reduce((a,b)=>a+b,0)/scores.length) : null };
   });

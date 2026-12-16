@@ -761,7 +761,7 @@ try {
       true,
       `${name}: graph period changes`,
     );
-    const points=chart.getByRole("button",{name:/^\d{4}-/});
+    const points=chart.locator("button[tabindex]");
     assert.equal(await points.count(),name==="Week"?7:name==="Month"?30:12);
     await points.last().hover();
     assert.match(await chart.locator("output").innerText(),/67\/100/);
@@ -784,7 +784,7 @@ try {
     completion_date:new Date(Date.now()-n*86400000).toISOString().slice(0,10),revision:1,deleted_at:null});
   await page.reload();
   await page.getByRole("button",{name:"Progress",exact:true}).click();
-  await calendar.getByText("200 days",{exact:true}).waitFor();
+  await calendar.getByText("200 days",{exact:true}).first().waitFor();
   assert(requests.some(r=>r.table==="habit_completions" && r.params.offset==="1000"));
   if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/long-grid.png",fullPage:true});
   await calendar.getByRole("button",{name:"Earlier weeks"}).click();

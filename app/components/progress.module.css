@@ -118,3 +118,12 @@
 @media(max-width:440px) {
   .point:nth-of-type(10n+8) .axis[data-period=Month] { display:none; }
 }
+
+.goalCard > .browse { border:1px solid #ffffff24; border-radius:8px; padding:0 12px; background:#ffffff05; }
+.goalCard > .browse:hover,.browser header button:hover { background:#ffffff10; }
+.goalCard > div:first-child button { background:#526fe0; color:white; border-color:transparent; }
+.results .preview[aria-pressed=true] { background:#879bce12; box-shadow:inset 2px 0 #829aff; }
+.results .preview > span:first-child {min-width:0; overflow-wrap:anywhere;}
+.results h3 {border-top:1px solid #ffffff12;padding-top:10px;}
+.browser header {display:grid;grid-template-columns:1fr auto auto;gap:8px;}
+.point:last-of-type .axis[data-period="3 Months"] {display:block;}

@@ -31,13 +31,13 @@ function Grid({habit,today}:{habit:Habit;today:string}) {
   const [offset,move]=useState(0);
   const [selected,show]=useState<number|null>(null);
   const [tab,focus]=useState<number|null>(null);
-  const {cells,length,back,older,streak}=habitWindow(habit.createdAt,today,habit.completedDates,offset,narrow?10:26);
+  const {cells,length,back,older,streak,best}=habitWindow(habit.createdAt,today,habit.completedDates,offset,narrow?10:26);
   const day=selected===null ? undefined : cells[selected];
   function browse(next:number) {move(next);focus(null);show(null)}
   const label=(date:string)=>new Date(date+"T12:00:00").toLocaleDateString("en-US",{month:"short"});
   return <div className={css.history}>
     <div className={css.gridHead}>
-      <span>Habit streak <b>{streak} {streak===1?"day":"days"}</b></span>
+      <span>Current habit streak <b>{streak} {streak===1?"day":"days"}</b> · Best habit streak <b>{best} {best===1?"day":"days"}</b></span>
       {(older||back>0) && <div>
         <span className="mr-2 text-xs">{cells[0].date.slice(0,4)}{cells[0].date.slice(0,4)!==cells.at(-1)?.date.slice(0,4) && " – "+cells.at(-1)?.date.slice(0,4)}</span>
         <button disabled={!older} aria-label="Earlier weeks" onClick={()=>browse(back+length)}>‹</button>

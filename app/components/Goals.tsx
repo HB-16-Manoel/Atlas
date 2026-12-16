@@ -96,13 +96,8 @@ function AccountGoals({
   return (
     <>
     <div className={`${css.card} ${css.goalCard} min-w-0 space-y-3`}>
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center gap-3">
         <h2 className={css.eyebrow}>Goals</h2>
-        {userId && !loading && !error && <GoalBrowser snapshot={snapshot} selected={current?.id} choose={select}
-          save={async (name,category)=>{
-            await changeCategory(client,userId,name,category);
-            await refresh();
-          }}/>}
         <div className="flex gap-2 md:items-center">
           {userId && (
             <button
@@ -116,6 +111,11 @@ function AccountGoals({
           )}
         </div>
       </div>
+        {userId && !loading && !error && <GoalBrowser snapshot={snapshot} selected={current?.id} choose={select}
+          save={async (name,category)=>{
+            await changeCategory(client,userId,name,category);
+            await refresh();
+          }}/>}
       {loading ? (
         <p role="status" className="py-6 text-sm text-white/50">
           Loading goals…
@@ -201,7 +201,7 @@ function AccountGoals({
                   </span>
                 </div>
                 <div className="mt-4 flex items-center justify-between gap-3 text-xs text-white/55 md:text-white/70">
-                  <span>{emptyMilestones ? "Add milestones in Details" : progress.label}</span>
+                  <span>{emptyMilestones ? <button className={css.browse} onClick={e=>{const d=e.currentTarget.closest("article")?.querySelector("details.group");if(d instanceof HTMLDetailsElement){d.open=true;d.querySelector<HTMLInputElement>('input[placeholder="Add a milestone"]')?.focus()}}}>Add first milestone</button> : progress.label}</span>
                   <span className={css.percent}>{progress.percent}%</span>
                 </div>
                 <div
@@ -249,7 +249,7 @@ function AccountGoals({
                 </div>
                 {items.length>0 && <div className={css.pair}>
                   <div className={css.support}>
-                    <h4>Today</h4>
+                    <h4>Linked activity today</h4>
                     <div className={css.todayList}>
                     {items.slice(0,3)}</div>
                     {items.length>3 && <details>
@@ -357,11 +357,7 @@ function AccountGoals({
                         Linked activity
                       </p>
                       <p className="mt-1 text-xs text-white/40 md:text-white/55">
-                        Tasks and habits provide context. Only{" "}
-                        {goal.kind === "milestone"
-                          ? "completed milestones change"
-                          : "the current measurable value changes"}{" "}
-                        goal progress.
+                        Linked activity shows the work behind this goal. {goal.kind==="milestone" ? "Milestones determine goal progress." : "The measured value determines goal progress."}
                       </p>
                       <div className="mt-3 grid gap-4 md:grid-cols-2">
                         {renderLinks(

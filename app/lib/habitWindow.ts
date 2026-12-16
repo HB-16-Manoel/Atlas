@@ -18,5 +18,11 @@ export function habitWindow(start:string, today:string, completions:string[], of
   });
   let streak=0;
   for(let n=checked.has(today)?last:last-1;n>=first&&checked.has(keyOf(n));n--) streak++;
-  return {cells,streak,length,back,older:back+length<total};
+  let best=0, run=0, previous=-Infinity;
+  for(const n of [...checked].map(ordinal).filter(n=>n>=first && n<=last).sort((a,b)=>a-b)) {
+    run=n===previous+1 ? run+1 : 1;
+    best=Math.max(best,run);
+    previous=n;
+  }
+  return {cells,streak,best,length,back,older:back+length<total};
 }

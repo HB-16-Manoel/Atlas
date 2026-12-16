@@ -48,7 +48,7 @@ function ScoreChart({days}: {days: Day[]}) {
         {detail(points[selected])}
       </output>}
     </div>
-    <div className={css.caption}><span>Daily Score</span><span>{periods[period]}</span></div>
+    <div className={css.caption}><span>{period==="3 Months"?"Week starting Sunday":"Daily Score"}</span><span>{periods[period]}</span></div>
   </section>;
 }
 
