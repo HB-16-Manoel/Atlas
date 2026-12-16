@@ -34,3 +34,17 @@ assert.match(insight([...zero.slice(-7),...full.slice(-7)]).title,/up 100/);
 const mixed=historyFor(today,Array.from({length:7},(_,i)=>({...task,date:key(i),completed:true})),[{...habit,createdAt:key(6)}]);
 assert.match(insight(mixed).title,/Task completion/);
 console.log("PASS: empty, zero, partial, full, corrections, all periods, streak rollover and Insight");
+
+import {habitWindow} from "../app/lib/habitWindow.ts";
+const checks=Array.from({length:200},(_,i)=>key(i));
+const recent=habitWindow(key(199),key(0),checks,0,10);
+assert.equal(recent.streak,200);
+assert.equal(recent.length,10);
+const first=habitWindow(key(199),key(0),checks,999,10);
+assert.equal(first.streak,200);
+assert.equal(first.cells.find(c=>c.state==="Checked").date,key(199));
+assert.equal(habitWindow(key(199),key(0),checks.slice(1),0,26).streak,199);
+assert.equal(habitWindow(key(199),key(0),checks.slice(2),0,26).streak,0);
+assert.equal(habitWindow(key(0),key(0),[],0,26).cells[0].state,"Before start");
+assert.match(insight(sparse).title,/1 of the last 7/);
+console.log("PASS: complete habit history, before start, individual streak, sparse activity count");

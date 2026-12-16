@@ -5,7 +5,7 @@ import { useAuth } from "../components/AuthProvider";
 import { createClient } from "../lib/supabase/client";
 import { loadGoals, type GoalSnapshot } from "../lib/data/goalsRepository";
 
-const empty: GoalSnapshot = { goals: [], milestones: [], taskLinks: [], habitLinks: [] };
+const empty: GoalSnapshot = { categories: [], goals: [], milestones: [], taskLinks: [], habitLinks: [] };
 
 export function useGoals() {
   const { user, loading: authLoading } = useAuth();
@@ -26,8 +26,11 @@ export function useGoals() {
       setError(null);
     } catch (cause) {
       if (request !== sequence.current) return;
-      if (showError) setError(cause instanceof Error ? cause.message : "Could not load goals.");
-      setLoadedUser(userId);
+      if (showError) {
+        setSnapshot(empty);
+        setError(cause instanceof Error ? cause.message : "Could not load goals.");
+        setLoadedUser(userId);
+      }
     }
   }, [client, userId]);
 

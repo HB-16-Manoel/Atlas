@@ -87,7 +87,7 @@ export default function Progress({tasks,habits,toggleTask,toggleHabit}:{
     <h1>Progress</h1>
     <ScoreChart days={days}/>
     <div className={css.columns}>
-      <Goals tasks={tasks} habits={habits} days={days.slice(-91)} toggleTask={toggleTask} toggleHabit={toggleHabit}/>
+      <Goals tasks={tasks} habits={habits} today={key} toggleTask={toggleTask} toggleHabit={toggleHabit}/>
       <section className={css.card} aria-label="Weekly completion">
         <h2 className={css.eyebrow}>Completion</h2>
         <h3 className={css.week}>This week</h3>

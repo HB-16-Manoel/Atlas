@@ -1,13 +1,17 @@
 "use client";
 
 import { useRef, useState } from "react";
-import type { Day } from "../lib/progressHistory";
+import GoalBrowser from "./GoalBrowser";
+import HabitCalendar from "./HabitCalendar";
+import { useAuth } from "./AuthProvider";
 import css from "./progress.module.css";
 import type { Habit, Task } from "./Planning";
 import { useGoals } from "../hooks/useGoals";
 import { goalProgress } from "../lib/data/goalProgress";
 import {
   addMilestone,
+  changeCategory,
+  horizons,
   removeGoal,
   saveGoal,
   setGoalLink,
@@ -21,21 +25,21 @@ import GoalEditor, {
   goalButtonClass as buttonClass,
 } from "./GoalEditor";
 
-export default function Goals({
+function AccountGoals({
   tasks,
   habits,
-  days, toggleTask, toggleHabit,
+  today, toggleTask, toggleHabit,
 }: {
   tasks: Task[];
   habits: Habit[];
-  days: Day[];
+  today: string;
   toggleTask: (id:number)=>void;
   toggleHabit: (id:number,date:string)=>void;
 }) {
   const { snapshot, loading, error, userId, client, refresh } = useGoals();
   const [selected, select] = useState("");
   const current = snapshot.goals.find(g=>g.id===selected) ?? snapshot.goals[0];
-  const today = days[days.length-1].key;
+  const routines = habits.filter(h=>h.cloudId && snapshot.habitLinks.some(l=>l.goal_id===current?.id && l.habit_id===h.cloudId));
   const [editor, setEditor] = useState<{ goal?: Goal } | null>(null);
   const [milestoneTitle, setMilestoneTitle] = useState<Record<string, string>>(
     {},
@@ -90,15 +94,15 @@ export default function Goals({
   const activeHabits = habits.filter((habit) => habit.cloudId);
 
   return (
-    <div className={`${css.card} min-w-0 space-y-4`}>
+    <>
+    <div className={`${css.card} ${css.goalCard} min-w-0 space-y-3`}>
       <div className="flex items-center justify-between gap-3">
         <h2 className={css.eyebrow}>Goals</h2>
-        {current && snapshot.goals.length>1 && <div className={css.selector}>
-          <select aria-label="All goals" value="" onChange={e=>select(e.target.value)}>
-            <option value="" disabled>Switch goal</option>
-            {snapshot.goals.map(g=><option key={g.id} value={g.id}>{g.title} · {g.status}</option>)}
-          </select>
-        </div>}
+        {userId && !loading && !error && <GoalBrowser snapshot={snapshot} selected={current?.id} choose={select}
+          save={async (name,category)=>{
+            await changeCategory(client,userId,name,category);
+            await refresh();
+          }}/>}
         <div className="flex gap-2 md:items-center">
           {userId && (
             <button
@@ -160,11 +164,11 @@ export default function Goals({
               (item) => item.goal_id === goal.id,
             );
             const supporting = activeTasks.filter(t=>linkedTasks.some(l=>l.task_id===t.cloudId));
-            const routines = activeHabits.filter(h=>linkedHabits.some(l=>l.habit_id===h.cloudId));
+            const emptyMilestones = goal.kind==="milestone" && !milestones.length;
             const items = [
-              ...supporting.map(t=><label key={t.cloudId}>
+              ...supporting.filter(t=>t.date===today).map(t=><label key={t.cloudId}>
                     <input type="checkbox" checked={t.completed} onChange={()=>toggleTask(t.id)}/>
-                    <span>{t.text}<small>Task · {t.date}</small></span>
+                    <span>{t.text}<small>Task · Today</small></span>
               </label>),
               ...routines.map(h=><label key={h.cloudId}>
                     <input type="checkbox" disabled={h.createdAt>today} checked={h.completedDates.includes(today)} onChange={()=>toggleHabit(h.id,today)}/>
@@ -185,9 +189,8 @@ export default function Goals({
                       {goal.title}
                     </h3>
                     <p className="mt-1 text-xs text-white/40 md:text-white/55">
-                      {goal.kind === "milestone"
-                        ? "Milestone-based"
-                        : "Measurable"}
+                      {snapshot.categories.find(c=>c.id===goal.category_id)?.name ?? "Uncategorized"}
+                      {goal.horizon && " · "+horizons[goal.horizon]}
                       {goal.target_date
                         ? ` · Due ${goal.target_date}`
                         : ""}
@@ -198,7 +201,7 @@ export default function Goals({
                   </span>
                 </div>
                 <div className="mt-4 flex items-center justify-between gap-3 text-xs text-white/55 md:text-white/70">
-                  <span>{progress.label}</span>
+                  <span>{emptyMilestones ? "Add milestones in Details" : progress.label}</span>
                   <span className={css.percent}>{progress.percent}%</span>
                 </div>
                 <div
@@ -240,21 +243,23 @@ export default function Goals({
                     }
                   />
                 )}
-                {goal.kind==="milestone" && goal.status!=="completed" && <p className="mt-3 text-sm text-white/70">
-                  {next ? "Next milestone · "+next.title : !milestones.length ? "No milestones yet." : "All milestones complete."}
+                {goal.kind==="milestone" && !emptyMilestones && goal.status!=="completed" && <p className="mt-3 text-sm text-white/70">
+                  {next ? "Next milestone · "+next.title : "All milestones complete."}
                 </p>}
                 </div>
-                {(supporting.length>0 || routines.length>0) && <div className={css.pair}>
+                {items.length>0 && <div className={css.pair}>
                   <div className={css.support}>
-                    <h4>Linked tasks and habits</h4>
-                    {items.slice(0,3)}
+                    <h4>Today</h4>
+                    <div className={css.todayList}>
+                    {items.slice(0,3)}</div>
                     {items.length>3 && <details>
                       <summary className="cursor-pointer py-2 text-sm text-[#a9baff]">More activity ({items.length-3})</summary>
                       {items.slice(3)}
                     </details>}
                   </div>
-                  <HabitCalendar habits={routines} days={days}/>
+
                 </div>}
+                {!routines.length && <p className="mt-3 text-xs text-white/50">No linked habit</p>}
                 <details className="group mt-4 border-t border-white/[0.07] pt-3">
                   <summary className="w-fit cursor-pointer rounded-md py-2 text-sm text-white/55 hover:text-white/80 focus-visible:outline-2 focus-visible:outline-[#7892FF] md:inline-flex md:min-h-9 md:items-center md:gap-2 md:rounded-lg md:border md:border-white/[0.08] md:bg-white/[0.035] md:px-3 md:text-white/70 md:transition-colors md:hover:border-white/[0.16] md:hover:bg-white/[0.07] md:hover:text-white/95 md:group-open:border-[#7892FF]/25 md:group-open:text-white/90 md:[&::-webkit-details-marker]:hidden">
                     Details{" "}
@@ -419,6 +424,7 @@ export default function Goals({
       )}
       {editor && userId && (
         <GoalEditor
+          categories={snapshot.categories}
           goal={editor.goal}
           onSave={saveEditor}
           onDismiss={() => {
@@ -427,6 +433,8 @@ export default function Goals({
         />
       )}
     </div>
+    {current && <HabitCalendar key={current.id} habits={routines} today={today}/>}
+    </>
   );
 
   function renderLinks(
@@ -698,40 +706,8 @@ function MeasurableUpdate({
   );
 }
 
-function HabitCalendar({ habits, days }: { habits: Habit[]; days: Day[] }) {
-  const [id,select]=useState("");
-  const habit=habits.find(h=>h.cloudId===id) ?? habits[0];
-  const [selected,setSelected]=useState(days.length-1);
-  const [visible,show]=useState(false);
-  if (!habit) return null;
-  const cells=days.map(day=>{
-    const state=day.key<habit.createdAt ? "Before start" : habit.completedDates.includes(day.key)
-      ? "Checked" : "Not checked";
-    return {state, label:day.key+" · "+state};
-  });
-  return <section className={css.calendar}>
-    <div className={css.row}><h4>Habit history · 13 weeks</h4>
-      {habits.length>1 ? <select aria-label="Linked habit" value={habit.cloudId} onChange={e=>{select(e.target.value);show(false);}}>
-        {habits.map(h=><option key={h.cloudId} value={h.cloudId}>{h.name}</option>)}
-      </select> : <span>{habit.name}</span>}
-    </div>
-    <div className={css.history} onMouseLeave={()=>show(false)} onBlur={()=>show(false)}>
-      {visible && <output className={css.tooltip}>{cells[selected].label}</output>}
-      <div className={css.squares}>
-        {cells.map(({label,state},i)=><button type="button" key={days[i].key} aria-label={label}
-          data-state={state} tabIndex={i===selected?0:-1} data-active={visible && i===selected}
-          onClick={()=>{setSelected(i);show(true)}} onFocus={()=>{setSelected(i);show(true)}}
-          onMouseEnter={()=>{setSelected(i);show(true)}}
-          onKeyDown={e=>{
-            if(e.key==="Escape")show(false);
-            const delta:Record<string,number>={ArrowUp:-1,ArrowDown:1,ArrowLeft:-7,ArrowRight:7,Home:-i,End:90-i};
-            if(e.key in delta){
-              e.preventDefault();
-              const target=e.currentTarget.parentElement?.children[i+delta[e.key]];
-              if(target instanceof HTMLButtonElement)target.focus();
-            }
-          }}/>)}
-      </div>
-    </div>
-  </section>;
+
+export default function Goals(props:Parameters<typeof AccountGoals>[0]) {
+  const {user}=useAuth();
+  return <AccountGoals key={user?.id ?? "guest"} {...props}/>;
 }

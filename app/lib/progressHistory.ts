@@ -78,7 +78,8 @@ export function insight(days: Day[]) {
   const recent = planned(days.slice(-7));
   const previous = planned(days.slice(-14, -7));
   if (recent.length < 3 || recent.filter(d => d.done + d.logged > 0).length < 2) {
-    return {title: "Too little activity to compare yet.", body: ""};
+    const count = recent.filter(d => d.done + d.logged > 0).length;
+    return {title: `Activity was recorded on ${count} of the last 7 days, too little for a comparison yet.`, body: ""};
   }
   const average = (week: Day[]) =>
     Math.round(week.reduce((sum, d) => sum + (d.score ?? 0), 0) / week.length);

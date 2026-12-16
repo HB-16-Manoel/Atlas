@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import type { Goal, GoalInput } from "../lib/data/goalsRepository";
+import { horizons, type Category, type Goal, type GoalInput } from "../lib/data/goalsRepository";
 
 export const goalInputClass =
   "min-h-11 w-full rounded-lg border border-white/15 bg-[#191C28] px-3 py-2 text-sm text-white outline-none [color-scheme:dark] focus-visible:border-[#7892FF] focus-visible:ring-2 focus-visible:ring-[#5B7CFF]/25 disabled:opacity-60";
@@ -11,6 +11,8 @@ export const goalButtonClass =
 type Fields = {
   title: string;
   description: string;
+  category:string;
+  horizon: keyof typeof horizons | "";
   date: string;
   status: Goal["status"];
   kind: Goal["kind"];
@@ -22,9 +24,11 @@ type FieldErrors = Partial<Record<keyof Fields, string>>;
 
 export default function GoalEditor({
   goal,
+  categories,
   onSave,
   onDismiss,
 }: {
+  categories:Category[];
   goal?: Goal;
   onSave: (input: GoalInput) => Promise<void>;
   onDismiss: () => void;
@@ -35,6 +39,8 @@ export default function GoalEditor({
   const [fields, setFields] = useState<Fields>(() => ({
     title: goal?.title ?? "",
     description: goal?.description ?? "",
+    category:goal?.category_id ?? "",
+    horizon:goal?.horizon ?? "",
     date: goal?.target_date ?? "",
     status: goal?.status ?? "active",
     kind: goal?.kind ?? "milestone",
@@ -113,6 +119,8 @@ export default function GoalEditor({
       await onSave({
         title: fields.title.trim(),
         description: fields.description.trim() || null,
+        category_id:fields.category || null,
+        horizon:fields.horizon || null,
         target_date: fields.date || null,
         status: fields.status,
         kind: fields.kind,
@@ -361,6 +369,20 @@ export default function GoalEditor({
                 {...errorProps("date")}
               />
               {fieldError("date")}
+            </label>
+            <label className="min-w-0 text-sm text-white/70">Category
+              <select className={goalInputClass+" mt-2"} value={fields.category} aria-label="Category"
+                onChange={e=>update("category",e.target.value)}>
+                <option value="">Uncategorized</option>
+                {categories.map(c=><option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+            <label className="min-w-0 text-sm text-white/70">Horizon
+              <select className={goalInputClass+" mt-2"} value={fields.horizon} aria-label="Horizon"
+                onChange={e=>update("horizon",e.target.value as Fields["horizon"])}>
+                <option value="">None</option>
+                {Object.entries(horizons).map(([value,label])=><option key={value} value={value}>{label}</option>)}
+              </select>
             </label>
           </div>
           <p className="text-xs text-white/35">

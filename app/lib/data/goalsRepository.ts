@@ -1,6 +1,10 @@
 import { createClient } from "../supabase/client";
 
+export type Category = {id:string; name:string; revision:number};
+export const horizons = { short:"Short term", medium:"Medium term", long:"Long term" };
 export type Goal = {
+  category_id?: string | null;
+  horizon?: keyof typeof horizons | null;
   id: string;
   user_id: string;
   title: string;
@@ -26,8 +30,8 @@ export type Milestone = {
 };
 
 export type GoalLink = { id: string; goal_id: string; task_id?: string; habit_id?: string };
-export type GoalSnapshot = { goals: Goal[]; milestones: Milestone[]; taskLinks: GoalLink[]; habitLinks: GoalLink[] };
-export type GoalInput = Pick<Goal, "title" | "description" | "target_date" | "status" | "kind" | "target_value" | "current_value" | "unit">;
+export type GoalSnapshot = { categories: Category[]; goals: Goal[]; milestones: Milestone[]; taskLinks: GoalLink[]; habitLinks: GoalLink[] };
+export type GoalInput = Pick<Goal, "category_id" | "horizon" | "title" | "description" | "target_date" | "status" | "kind" | "target_value" | "current_value" | "unit">;
 
 type Client = ReturnType<typeof createClient>;
 
@@ -36,14 +40,16 @@ function check(error: { message: string } | null) {
 }
 
 export async function loadGoals(client: Client, userId: string): Promise<GoalSnapshot> {
-  const [goals, milestones, taskLinks, habitLinks] = await Promise.all([
+  const [goals, milestones, taskLinks, habitLinks, categories] = await Promise.all([
     client.from("goals").select("*").eq("user_id", userId).is("deleted_at", null).order("created_at", { ascending: false }),
     client.from("goal_milestones").select("*").eq("user_id", userId).is("deleted_at", null).order("position"),
     client.from("goal_task_links").select("id,goal_id,task_id").eq("user_id", userId),
     client.from("goal_habit_links").select("id,goal_id,habit_id").eq("user_id", userId),
+    client.from("goal_categories").select("id,name,revision").eq("user_id",userId).order("name"),
   ]);
-  for (const result of [goals, milestones, taskLinks, habitLinks]) check(result.error);
+  for (const result of [goals, milestones, taskLinks, habitLinks, categories]) check(result.error);
   return {
+    categories: (categories.data ?? []) as Category[],
     goals: (goals.data ?? []) as Goal[],
     milestones: (milestones.data ?? []) as Milestone[],
     taskLinks: (taskLinks.data ?? []) as GoalLink[],
@@ -98,4 +104,23 @@ export async function setGoalLink(client: Client, userId: string, goalId: string
     const { error } = await client.from(table).insert({ id: crypto.randomUUID(), user_id: userId, goal_id: goalId, [`${type}_id`]: recordId });
     check(error);
   }
+}
+
+
+export async function changeCategory(client:Client, userId:string, name:string|null, previous?:Category) {
+  const table = client.from("goal_categories");
+  const clean = name?.trim();
+  if (name !== null && (!clean || clean.toLowerCase()==="uncategorized"))
+    throw new Error("Choose a different category name.");
+  if (!previous) {
+    if (!clean) return;
+    const {error} = await table.insert({id:crypto.randomUUID(),user_id:userId,name:clean});
+    check(error);
+    return;
+  }
+  const query = name===null ? table.delete() : table.update({name:clean});
+  const {data,error} = await query.eq("id",previous.id).eq("user_id",userId)
+    .eq("revision",previous.revision).select("id");
+  check(error);
+  if (!data?.length) throw new Error("This category changed on another device. Refresh and try again.");
 }

@@ -173,13 +173,30 @@ export function createCloudAtlasRepository(
   supabase: SupabaseClient,
   userId: string
 ) {
+  // A single account may have years of check-ins across multiple habits.
+  // Fetch tombstones too so re-checking can revive the same cloud row.
+  async function loadHabitCompletions() {
+    const size = 500;
+    const page = (start: number) => supabase.from("habit_completions")
+      .select("*", { count: "exact" }).eq("user_id", userId)
+      .order("completion_date").order("id").range(start, start + size - 1);
+    const first = await page(0);
+    if (first.error) return first;
+    const rows = [...first.data];
+    while (rows.length < (first.count ?? rows.length)) {
+      const next = await page(rows.length);
+      if (next.error) return next;
+      if (!next.data.length) throw new Error("Habit history changed during loading. Please retry.");
+      rows.push(...next.data);
+    }
+    return { data: rows, error: null };
+  }
+
   function loadSnapshotRows() {
     return Promise.all([
       supabase.from("tasks").select("*").eq("user_id", userId).is("deleted_at", null).order("task_date").order("position"),
       supabase.from("habits").select("*").eq("user_id", userId).is("deleted_at", null).order("position"),
-      // Tombstones are loaded as metadata so re-checking a date revives the
-      // existing row instead of racing a unique constraint with a new UUID.
-      supabase.from("habit_completions").select("*").eq("user_id", userId).order("completion_date"),
+      loadHabitCompletions(),
       supabase.from("events").select("*").eq("user_id", userId).is("deleted_at", null).order("event_date"),
       supabase.from("journal_entries").select("*").eq("user_id", userId).is("deleted_at", null).order("entry_date"),
       supabase.from("task_activity").select("*").eq("user_id", userId).is("deleted_at", null).order("occurred_at"),
