@@ -1,4 +1,6 @@
 "use client";
+import { habitScheduled, habitCompleted as isHabitCompleted } from "../lib/habitTracking";
+
 
 import type {
   AtlasEvent,
@@ -143,12 +145,7 @@ function getDayStatus(
       (
         habit
       ) =>
-        habit.createdAt
-          .slice(
-            0,
-            10
-          ) <=
-        dateKey
+        habitScheduled(habit, dateKey)
     );
 
   const planned =
@@ -182,9 +179,7 @@ function getDayStatus(
       (
         habit
       ) =>
-        habit.completedDates.includes(
-          dateKey
-        )
+        isHabitCompleted(habit, dateKey)
     ).length;
 
   const completed =
@@ -327,12 +322,7 @@ export default function Home({
         (
           habit
         ) =>
-          habit.createdAt
-            .slice(
-              0,
-              10
-            ) <=
-          todayKey
+          habitScheduled(habit, todayKey)
       )
       .sort(
         (
@@ -348,9 +338,7 @@ export default function Home({
       (
         habit
       ) =>
-        habit.completedDates.includes(
-          todayKey
-        )
+        isHabitCompleted(habit, todayKey)
     ).length;
 
   const unfinishedHabits =
@@ -358,9 +346,7 @@ export default function Home({
       (
         habit
       ) =>
-        !habit.completedDates.includes(
-          todayKey
-        )
+        !isHabitCompleted(habit, todayKey)
     );
 
   /* ============================================================

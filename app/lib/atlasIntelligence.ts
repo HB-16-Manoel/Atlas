@@ -1,3 +1,4 @@
+import { habitScheduled, habitCompleted as isHabitCompleted } from "./habitTracking";
 import type {
   Habit,
   Task,
@@ -189,12 +190,7 @@ function getDaySnapshot(
       (
         habit
       ) =>
-        habit.createdAt
-          .slice(
-            0,
-            10
-          ) <=
-        dateKey
+        habitScheduled(habit, dateKey)
     );
 
   const habitCompleted =
@@ -202,9 +198,7 @@ function getDaySnapshot(
       (
         habit
       ) =>
-        habit.completedDates.includes(
-          dateKey
-        )
+        isHabitCompleted(habit, dateKey)
     ).length;
 
   const totalPlanned =
@@ -447,14 +441,8 @@ function getTodayFocus(
         (
           habit
         ) =>
-          habit.createdAt.slice(
-            0,
-            10
-          ) <=
-            todayKey &&
-          !habit.completedDates.includes(
-            todayKey
-          )
+          habitScheduled(habit, todayKey) &&
+          !isHabitCompleted(habit, todayKey)
       )
       .sort(
         (

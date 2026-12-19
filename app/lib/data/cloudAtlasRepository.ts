@@ -82,6 +82,8 @@ function habitShape(habit: Habit) {
     order: habit.order,
     createdAt: habit.createdAt,
     completedDates: [...habit.completedDates].sort(),
+    trackingRules: habit.trackingRules ?? [],
+    drinks: habit.drinks ?? [],
   };
 }
 
@@ -275,6 +277,8 @@ export function createCloudAtlasRepository(
         name: row.name as string,
         order: Number(row.position),
         createdAt: row.started_on as string,
+        trackingRules: row.tracking_rules ?? [],
+        drinks: row.drink_entries ?? [],
         completedDates: completions
           .filter((completion) => !completion.deleted_at)
           .map((completion) => completion.completion_date as string),
@@ -425,6 +429,8 @@ export function createCloudAtlasRepository(
             name: habit.name,
             position: habit.order,
             started_on: habit.createdAt.slice(0, 10),
+            ...(habit.trackingRules ? {tracking_rules: habit.trackingRules} : {}),
+            ...(habit.drinks ? {drink_entries: habit.drinks} : {}),
           });
           if (error) throw error;
           return;
@@ -437,7 +443,10 @@ export function createCloudAtlasRepository(
         await assertUpdated(
           supabase
             .from("habits")
-            .update({ name: habit.name, position: habit.order, started_on: habit.createdAt.slice(0, 10) })
+            .update({ name: habit.name, position: habit.order, started_on: habit.createdAt.slice(0, 10),
+              ...(habit.trackingRules ? {tracking_rules: habit.trackingRules} : {}),
+              ...(habit.drinks ? {drink_entries: habit.drinks} : {}),
+            })
             .eq("id", cloudId)
             .eq("revision", before.revision ?? 1)
             .is("deleted_at", null)

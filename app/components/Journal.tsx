@@ -1,4 +1,6 @@
 "use client";
+import { habitScheduled, habitCompleted as isHabitCompleted } from "../lib/habitTracking";
+
 
 import {
   useRef,
@@ -285,8 +287,7 @@ export default function Journal({
       (
         habit
       ) =>
-        habit.createdAt <=
-        selectedDate
+        habitScheduled(habit, selectedDate)
     );
 
   const completedHabits =
@@ -294,9 +295,7 @@ export default function Journal({
       (
         habit
       ) =>
-        habit.completedDates.includes(
-          selectedDate
-        )
+        isHabitCompleted(habit, selectedDate)
     ).length;
 
   const dailyScore =

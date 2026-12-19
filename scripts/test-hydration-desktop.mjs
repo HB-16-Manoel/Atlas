@@ -1,0 +1,370 @@
+/** Isolated desktop browser regression: builds against a local mock API; never contacts Supabase. */
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { spawn, spawnSync } from "node:child_process";
+import { setTimeout as pause } from "node:timers/promises";
+import { chromium } from "playwright";
+
+const origin = "http://127.0.0.1:3010";
+const api = "http://127.0.0.1:3011";
+const otherId = "99999999-9999-4999-8999-999999999999";
+let activeUserId;
+const userId = "11111111-1111-4111-8111-111111111111";
+const today = new Date().toISOString().slice(0, 10);
+const now = new Date().toISOString();
+const user = {
+  id: userId,
+  aud: "authenticated",
+  role: "authenticated",
+  email: "desktop-test@example.invalid",
+  app_metadata: {},
+  user_metadata: {},
+  created_at: now,
+};
+const jwt = `${Buffer.from(JSON.stringify({ alg: "HS256", typ: "JWT" })).toString("base64url")}.${Buffer.from(JSON.stringify({ sub: userId, aud: "authenticated", role: "authenticated", exp: Math.floor(Date.now() / 1000) + 3600 })).toString("base64url")}.isolated-test`;
+const session = {
+  access_token: jwt,
+  refresh_token: "isolated-test",
+  token_type: "bearer",
+  expires_in: 3600,
+  expires_at: Math.floor(Date.now() / 1000) + 3600,
+  user,
+};
+const tables = {
+  tasks: [
+    {
+      id: "22222222-2222-4222-8222-222222222222",
+      user_id: userId,
+      title: "Existing task",
+      task_date: today,
+      position: 0,
+      carry_over: false,
+      completed_at: null,
+      revision: 1,
+      created_at: now,
+      deleted_at: null,
+    },
+  ],
+  habits: [
+    {
+      id: "33333333-3333-4333-8333-333333333333",
+      user_id: userId,
+      name: "Existing habit",
+      started_on: today,
+      position: 0,
+      revision: 1,
+      created_at: now,
+      deleted_at: null,
+    },
+  ],
+  habit_completions: [],
+  events: [],
+  journal_entries: [],
+  task_activity: [],
+  goals: [],
+  goal_categories: [],
+  goal_milestones: [],
+  goal_task_links: [],
+  goal_habit_links: [],
+};
+let failSave = false;
+const requests = [];
+const matches = (row, params) =>
+  [...params].every(([key, filter]) => {
+    if (filter.startsWith("eq.")) return String(row[key]) === filter.slice(3);
+    if (filter === "is.null") return row[key] == null;
+    return true;
+  });
+const server = createServer(async (req, res) => {
+  res.setHeader("Access-Control-Allow-Origin", origin);
+  res.setHeader(
+    "Access-Control-Allow-Headers",
+    req.headers["access-control-request-headers"] ||
+      "authorization,apikey,content-type,x-client-info,prefer,accept-profile,content-profile,x-supabase-api-version",
+  );
+  res.setHeader(
+    "Access-Control-Allow-Methods",
+    "GET,POST,PATCH,DELETE,OPTIONS",
+  );
+  res.setHeader("Content-Type", "application/json");
+  if (req.method === "OPTIONS") {
+    res.end();
+    return;
+  }
+  const url = new URL(req.url, api);
+  if (url.pathname === "/auth/v1/user") {
+    res.end(JSON.stringify({ ...user, id: activeUserId ?? userId }));
+    return;
+  }
+  if (url.pathname === "/auth/v1/token") {
+    const id = activeUserId ?? userId;
+    const token = jwt.replace(jwt.split(".")[1], Buffer.from(JSON.stringify({ sub: id, aud: "authenticated", exp: session.expires_at })).toString("base64url"));
+    res.end(JSON.stringify({ ...session, access_token: token, user: { ...user, id } }));
+    return;
+  }
+  const name = url.pathname.split("/").at(-1);
+  if (!(name in tables)) {
+    res.statusCode = 404;
+    res.end(JSON.stringify({ message: "Unexpected mock endpoint" }));
+    return;
+  }
+  let body = "";
+  for await (const chunk of req) body += chunk;
+  const input = body ? JSON.parse(body) : null;
+  requests.push({
+    method: req.method,
+    table: name,
+    params: Object.fromEntries(url.searchParams),
+    input,
+  });
+  if (failSave && req.method !== "GET") {
+    failSave = false;
+    res.statusCode = 503;
+    res.end(JSON.stringify({ message: "Test save unavailable" }));
+    return;
+  }
+  let rows = tables[name].filter((row) => matches(row, url.searchParams));
+  if(name==="habit_completions" && req.method==="GET"){
+    const offset=Number(url.searchParams.get("offset") ?? 0);
+    const total=rows.length;
+    rows=rows.slice(offset,offset+Number(url.searchParams.get("limit") ?? 1000));
+    res.setHeader("Access-Control-Expose-Headers","Content-Range");
+    res.setHeader("Content-Range",rows.length ? `${offset}-${offset+rows.length-1}/${total}` : "*/0");
+  }
+  if (req.method === "POST") {
+    rows = (Array.isArray(input) ? input : [input]).map((row) => ({
+      created_at: now,
+      revision: 1,
+      deleted_at: null,
+      completed_at: null,
+      ...row,
+    }));
+    tables[name].push(...rows);
+  } else if (req.method === "PATCH") {
+    for (const row of rows)
+      Object.assign(row, input, { revision: row.revision + 1 });
+  } else if (req.method === "DELETE") {
+    if(name==="goal_categories") for(const goal of tables.goals) {
+      if(rows.some(c=>goal.category_id===c.id)) {goal.category_id=null;goal.revision++}
+    }
+    tables[name] = tables[name].filter((row) => !rows.includes(row));
+  }
+  res.end(JSON.stringify(rows));
+});
+await new Promise((resolve) => server.listen(3011, "127.0.0.1", resolve));
+const env = {
+  ...process.env,
+  NEXT_PUBLIC_SUPABASE_URL: api,
+  NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_isolated_test",
+};
+let app;
+let browser;
+let page;
+try {
+  if (!process.env.ATLAS_SKIP_TEST_BUILD) {
+    const build = spawnSync(
+      process.execPath,
+      ["node_modules/next/dist/bin/next", "build"],
+      { env, stdio: "inherit" },
+    );
+    assert.equal(build.status, 0, "test production build failed");
+  }
+  app = spawn(
+    process.execPath,
+    [
+      "node_modules/next/dist/bin/next",
+      "start",
+      "-p",
+      "3010",
+      "-H",
+      "127.0.0.1",
+    ],
+    { env, stdio: "pipe" },
+  );
+  for (let attempt = 0; attempt < 100; attempt++) {
+    try {
+      if ((await fetch(origin)).ok) break;
+    } catch {}
+    await pause(100);
+  }
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.ATLAS_CHROMIUM_EXECUTABLE
+      ? {
+          executablePath: process.env.ATLAS_CHROMIUM_EXECUTABLE,
+          args: [
+            "--no-sandbox",
+            "--disable-dev-shm-usage",
+            "--disable-gpu",
+            "--disable-software-rasterizer",
+            "--no-zygote",
+            "--single-process",
+          ],
+        }
+      : {}),
+  });
+  const context = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: "reduce",
+    hasTouch: true,
+  });
+  page = await context.newPage();
+  page.setDefaultTimeout(10000);
+  page.on("console", (message) => {
+    if (message.type() === "error") console.error("Browser:", message.text());
+  });
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
+  await page.goto(`${origin}/versions/1.0.0`);
+  await page.getByText("Sign in to open saved versions.").waitFor();
+  await page.goto(`${origin}/standby`);
+  await page.getByRole("heading", { name: "Atlas Standby" }).waitFor();
+  assert.equal(await page.getByRole("checkbox").count(), 0);
+  await page.getByRole("link", { name: "Sign in", exact: true }).click();
+  await page.getByLabel("Email", { exact: true }).fill(user.email);
+  await page.locator('input[type="password"]').fill("Isolated-test-password");
+  await page.getByRole("button", { name: "Log in", exact: true }).click();
+  await page.waitForURL(`${origin}/`);
+  assert.equal(
+    new URL(page.url()).origin,
+    origin,
+    "password login stays on the same origin",
+  );
+  console.log(
+    "PASS: email/password login and authenticated data initialization",
+  );
+  // Hydration uses the real UI and repository against this isolated API.
+  const addHabitForm=page.getByPlaceholder("Add a daily habit").locator("..");
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  await page.getByRole("button",{name:"+ Add habit",exact:true}).click();
+  await page.getByPlaceholder("Add a daily habit").fill("Read a page");
+  assert.equal(await addHabitForm.getByText("Track amount",{exact:true}).isVisible(),false);
+  await page.getByRole("button",{name:"Add",exact:true}).click();
+  await page.getByText("Read a page",{exact:true}).filter({visible:true}).waitFor();
+  await page.getByRole("button",{name:"+ Add habit",exact:true}).click();
+  await page.getByPlaceholder("Add a daily habit").fill("Water test");
+  await addHabitForm.getByText("More options",{exact:true}).click();
+  await addHabitForm.getByLabel("Track amount",{exact:true}).check();
+  await addHabitForm.getByLabel("Daily target (mL)").fill("2600");
+  await addHabitForm.getByRole("button",{name:"+ Save a quick amount"}).click();
+  await page.getByRole("button",{name:"Add",exact:true}).click();
+  const water=page.getByRole("region",{name:"Water test amount tracking"});
+  await water.getByRole("button",{expanded:false}).click();
+  await water.getByRole("button",{name:"+1.2 L Bottle",exact:true}).click();
+  await water.getByRole("button",{name:"Custom amount",exact:true}).click();
+  await water.getByLabel("Amount (mL)",{exact:true}).fill("1000");
+  await water.getByRole("button",{name:"Log amount",exact:true}).click();
+  await water.getByText("2.2 / 2.6 L",{exact:true}).waitFor();
+  await water.getByText("Complete · target within reach",{exact:true}).waitFor();
+  await water.getByRole("button",{name:"+250 mL",exact:true}).click();
+  await water.getByRole("button",{name:"+250 mL",exact:true}).click();
+  await water.getByText("Target reached",{exact:true}).waitFor();
+  await water.getByText("2.7 / 2.6 L",{exact:true}).waitFor();
+  await water.getByRole("button",{name:"Edit 1 L entry",exact:true}).click();
+  await water.getByLabel("Correct amount (mL)",{exact:true}).fill("500");
+  await water.getByRole("button",{name:"Save correction",exact:true}).click();
+  await water.getByText("2.2 / 2.6 L",{exact:true}).waitFor();
+  await water.getByRole("button",{name:"Remove 250 mL entry",exact:true}).first().click();
+  await water.getByText("1.95 / 2.6 L",{exact:true}).waitFor();
+  assert.equal(await water.getByText("Complete · target within reach",{exact:true}).count(),0);
+  await page.waitForTimeout(1200);
+  const savedWater=tables.habits.find(h=>h.name==="Water test");
+  assert.equal(savedWater.drink_entries.reduce((n,e)=>n+e.amountMl,0),1950);
+  assert.equal(savedWater.tracking_rules[0].targetMl,2600);
+  assert.equal(tables.habit_completions.filter(h=>h.habit_id===savedWater.id).length,0,"one calculated completion, never check-ins per drink");
+  await page.reload();
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  await water.getByText("1.95 / 2.6 L",{exact:true}).waitFor();
+  await water.getByRole("button",{name:"Options for Water test",exact:true}).click();
+  const options=page.locator("dialog[open]");
+  await options.getByLabel("Daily target (mL)").fill("3000");
+  await options.getByRole("button",{name:"Sunday",exact:true}).click();
+  await options.getByRole("button",{name:"Save options",exact:true}).click();
+  await water.getByText("1.95 / 2.6 L",{exact:true}).waitFor();
+  await page.waitForTimeout(800);
+  assert.equal(savedWater.tracking_rules.length,2);
+  assert.equal(savedWater.tracking_rules[0].targetMl,2600,"historical rule stays unchanged");
+  assert.equal(savedWater.tracking_rules[1].targetMl,3000);
+  assert(!savedWater.tracking_rules[1].repeatDays.includes(0));
+  await water.getByRole("button",{expanded:false}).click();
+  for(const size of [{width:1366,height:768},{width:1280,height:650}]) {
+    await page.setViewportSize(size);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+    if(process.env.ATLAS_TEST_SCREENSHOTS)await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/hydration-"+size.width+".png",fullPage:true});
+  }
+  await water.getByRole("button",{name:"Options for Water test",exact:true}).click();
+  if(process.env.ATLAS_TEST_SCREENSHOTS)await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/hydration-options.png"});
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({width:1440,height:900});
+  console.log("PASS: standard and amount creation, quick/custom logging, over-target, corrections/removal, refresh, future-effective target/schedule edit, desktop alignment");
+
+  // Existing historical habit fixture: corrections stay on the selected calendar date.
+  const prior=new Date(today+"T12:00:00"); prior.setDate(prior.getDate()-1);
+  const priorKey=[prior.getFullYear(),String(prior.getMonth()+1).padStart(2,"0"),String(prior.getDate()).padStart(2,"0")].join("-");
+  savedWater.started_on=priorKey;
+  savedWater.tracking_rules[0].effectiveFrom=priorKey;
+  savedWater.revision++;
+  const priorTasks=tables.tasks.filter(t=>!t.deleted_at&&t.task_date===priorKey);
+  const priorHabits=tables.habits.filter(h=>!h.deleted_at&&h.id!==savedWater.id&&h.started_on<=priorKey);
+  const priorDone=priorTasks.filter(t=>t.completed_at).length+priorHabits.filter(h=>tables.habit_completions.some(c=>c.habit_id===h.id&&!c.deleted_at&&c.completion_date===priorKey)).length;
+  const priorTotal=priorTasks.length+priorHabits.length+1;
+
+  await page.reload();
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  if(new Date(today+"T12:00:00").getDay()===0)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
+  const priorLabel=prior.toLocaleDateString("en-US",{weekday:"short"})+" "+prior.getDate();
+  await page.getByRole("button",{name:priorLabel,exact:true}).click();
+  assert.equal(await page.getByRole("button",{name:"+ Add habit",exact:true}).count(),0);
+  await water.getByRole("button",{expanded:false}).click();
+  await water.getByRole("button",{name:"Custom amount",exact:true}).click();
+  await water.getByLabel("Amount (mL)",{exact:true}).fill("2200");
+  await water.getByRole("button",{name:"Log amount",exact:true}).click();
+  await water.getByText("Complete · target within reach",{exact:true}).waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(savedWater.drink_entries.filter(e=>e.date===priorKey).length,1);
+  await page.getByRole("button",{name:"Progress",exact:true}).click();
+  await page.getByRole("button",{name:priorKey+" · Daily Score "+Math.round(100*(priorDone+1)/priorTotal)+"/100",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  if(new Date(today+"T12:00:00").getDay()===0)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
+  await page.getByRole("button",{name:priorLabel,exact:true}).click();
+  await water.getByRole("button",{expanded:false}).click();
+  await water.getByRole("button",{name:"Remove 2.2 L entry",exact:true}).click();
+  await page.waitForTimeout(500);
+  assert.equal(savedWater.drink_entries.filter(e=>e.date===priorKey).length,0);
+  await page.getByRole("button",{name:"Progress",exact:true}).click();
+  await page.getByRole("button",{name:priorKey+" · Daily Score "+Math.round(100*priorDone/priorTotal)+"/100",exact:true}).waitFor();
+  console.log("PASS: past-date logging/removal, no past creation, Progress immediately recalculates both corrections");
+
+
+  await context.clearCookies();
+  await page.goto(`${origin}/standby`);
+  await page.getByRole("link",{name:"Sign in",exact:true}).click();
+  activeUserId=otherId;
+  await page.getByLabel("Email",{exact:true}).fill("other@example.invalid");
+  await page.locator('input[type="password"]').fill("Isolated-test-password");
+  await page.getByRole("button",{name:"Log in",exact:true}).click();
+  await page.waitForURL(`${origin}/`);
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  assert.equal(await page.getByRole("region",{name:"Water test amount tracking"}).count(),0);
+  assert.equal(pageErrors.length,0,pageErrors.join("\n"));
+  console.log("PASS: hydration account isolation and no runtime errors");
+} catch (error) {
+  console.error(
+    "UI at failure:",
+    page && !page.isClosed()
+      ? await page
+          .locator("body")
+          .innerText()
+          .catch(() => "unavailable")
+      : "page closed",
+  );
+  console.error(
+    "Mock requests:",
+    requests.slice(-20).map(({ method, table }) => ({ method, table })),
+  );
+  throw error;
+} finally {
+  await browser?.close();
+  app?.kill();
+  server.close();
+}

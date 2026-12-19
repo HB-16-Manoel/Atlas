@@ -807,6 +807,109 @@ try {
   await editedMilestoneCard.waitFor({ state: "hidden" });
   assert.ok(tables.goals[0].deleted_at, "confirmed deletion persists");
   console.log("PASS: visible deletion control, cancel and confirmed delete");
+
+  // Hydration uses the real UI and repository against this isolated API.
+  const addHabitForm=page.getByPlaceholder("Add a daily habit").locator("..");
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  await page.getByRole("button",{name:"+ Add habit",exact:true}).click();
+  await page.getByPlaceholder("Add a daily habit").fill("Read a page");
+  assert.equal(await addHabitForm.getByText("Track amount",{exact:true}).isVisible(),false);
+  await page.getByRole("button",{name:"Add",exact:true}).click();
+  await page.getByText("Read a page",{exact:true}).filter({visible:true}).waitFor();
+  await page.getByRole("button",{name:"+ Add habit",exact:true}).click();
+  await page.getByPlaceholder("Add a daily habit").fill("Water test");
+  await addHabitForm.getByText("More options",{exact:true}).click();
+  await addHabitForm.getByLabel("Track amount",{exact:true}).check();
+  await addHabitForm.getByLabel("Daily target (mL)").fill("2600");
+  await addHabitForm.getByRole("button",{name:"+ Save a quick amount"}).click();
+  await page.getByRole("button",{name:"Add",exact:true}).click();
+  const water=page.getByRole("region",{name:"Water test amount tracking"});
+  await water.getByRole("button",{expanded:false}).click();
+  await water.getByRole("button",{name:"+1.2 L Bottle",exact:true}).click();
+  await water.getByRole("button",{name:"Custom amount",exact:true}).click();
+  await water.getByLabel("Amount (mL)",{exact:true}).fill("1000");
+  await water.getByRole("button",{name:"Log amount",exact:true}).click();
+  await water.getByText("2.2 / 2.6 L",{exact:true}).waitFor();
+  await water.getByText("Complete · target within reach",{exact:true}).waitFor();
+  await water.getByRole("button",{name:"+250 mL",exact:true}).click();
+  await water.getByRole("button",{name:"+250 mL",exact:true}).click();
+  await water.getByText("Target reached",{exact:true}).waitFor();
+  await water.getByText("2.7 / 2.6 L",{exact:true}).waitFor();
+  await water.getByRole("button",{name:"Edit 1 L entry",exact:true}).click();
+  await water.getByLabel("Correct amount (mL)",{exact:true}).fill("500");
+  await water.getByRole("button",{name:"Save correction",exact:true}).click();
+  await water.getByText("2.2 / 2.6 L",{exact:true}).waitFor();
+  await water.getByRole("button",{name:"Remove 250 mL entry",exact:true}).first().click();
+  await water.getByText("1.95 / 2.6 L",{exact:true}).waitFor();
+  assert.equal(await water.getByText("Complete · target within reach",{exact:true}).count(),0);
+  await page.waitForTimeout(1200);
+  const savedWater=tables.habits.find(h=>h.name==="Water test");
+  assert.equal(savedWater.drink_entries.reduce((n,e)=>n+e.amountMl,0),1950);
+  assert.equal(savedWater.tracking_rules[0].targetMl,2600);
+  assert.equal(tables.habit_completions.filter(h=>h.habit_id===savedWater.id).length,0,"one calculated completion, never check-ins per drink");
+  await page.reload();
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  await water.getByText("1.95 / 2.6 L",{exact:true}).waitFor();
+  await water.getByRole("button",{name:"Options for Water test",exact:true}).click();
+  const options=page.locator("dialog[open]");
+  await options.getByLabel("Daily target (mL)").fill("3000");
+  await options.getByRole("button",{name:"Sunday",exact:true}).click();
+  await options.getByRole("button",{name:"Save options",exact:true}).click();
+  await water.getByText("1.95 / 2.6 L",{exact:true}).waitFor();
+  await page.waitForTimeout(800);
+  assert.equal(savedWater.tracking_rules.length,2);
+  assert.equal(savedWater.tracking_rules[0].targetMl,2600,"historical rule stays unchanged");
+  assert.equal(savedWater.tracking_rules[1].targetMl,3000);
+  assert(!savedWater.tracking_rules[1].repeatDays.includes(0));
+  await water.getByRole("button",{expanded:false}).click();
+  for(const size of [{width:1366,height:768},{width:1280,height:650}]) {
+    await page.setViewportSize(size);
+    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth));
+    if(process.env.ATLAS_TEST_SCREENSHOTS)await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/hydration-"+size.width+".png",fullPage:true});
+  }
+  await water.getByRole("button",{name:"Options for Water test",exact:true}).click();
+  if(process.env.ATLAS_TEST_SCREENSHOTS)await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/hydration-options.png"});
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({width:1440,height:900});
+  console.log("PASS: standard and amount creation, quick/custom logging, over-target, corrections/removal, refresh, future-effective target/schedule edit, desktop alignment");
+
+  // Existing historical habit fixture: corrections stay on the selected calendar date.
+  const prior=new Date(today+"T12:00:00"); prior.setDate(prior.getDate()-1);
+  const priorKey=[prior.getFullYear(),String(prior.getMonth()+1).padStart(2,"0"),String(prior.getDate()).padStart(2,"0")].join("-");
+  savedWater.started_on=priorKey;
+  savedWater.tracking_rules[0].effectiveFrom=priorKey;
+  savedWater.revision++;
+  const priorTasks=tables.tasks.filter(t=>!t.deleted_at&&t.task_date===priorKey);
+  const priorHabits=tables.habits.filter(h=>!h.deleted_at&&h.id!==savedWater.id&&h.started_on<=priorKey);
+  const priorDone=priorTasks.filter(t=>t.completed_at).length+priorHabits.filter(h=>tables.habit_completions.some(c=>c.habit_id===h.id&&!c.deleted_at&&c.completion_date===priorKey)).length;
+  const priorTotal=priorTasks.length+priorHabits.length+1;
+
+  await page.reload();
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  if(new Date(today+"T12:00:00").getDay()===0)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
+  const priorLabel=prior.toLocaleDateString("en-US",{weekday:"short"})+" "+prior.getDate();
+  await page.getByRole("button",{name:priorLabel,exact:true}).click();
+  assert.equal(await page.getByRole("button",{name:"+ Add habit",exact:true}).count(),0);
+  await water.getByRole("button",{expanded:false}).click();
+  await water.getByRole("button",{name:"Custom amount",exact:true}).click();
+  await water.getByLabel("Amount (mL)",{exact:true}).fill("2200");
+  await water.getByRole("button",{name:"Log amount",exact:true}).click();
+  await water.getByText("Complete · target within reach",{exact:true}).waitFor();
+  await page.waitForTimeout(500);
+  assert.equal(savedWater.drink_entries.filter(e=>e.date===priorKey).length,1);
+  await page.getByRole("button",{name:"Progress",exact:true}).click();
+  await page.getByRole("button",{name:priorKey+" · Daily Score "+Math.round(100*(priorDone+1)/priorTotal)+"/100",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  if(new Date(today+"T12:00:00").getDay()===0)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
+  await page.getByRole("button",{name:priorLabel,exact:true}).click();
+  await water.getByRole("button",{expanded:false}).click();
+  await water.getByRole("button",{name:"Remove 2.2 L entry",exact:true}).click();
+  await page.waitForTimeout(500);
+  assert.equal(savedWater.drink_entries.filter(e=>e.date===priorKey).length,0);
+  await page.getByRole("button",{name:"Progress",exact:true}).click();
+  await page.getByRole("button",{name:priorKey+" · Daily Score "+Math.round(100*priorDone/priorTotal)+"/100",exact:true}).waitFor();
+  console.log("PASS: past-date logging/removal, no past creation, Progress immediately recalculates both corrections");
+
   // Clear the cookie session before opening a fresh callback page. Reuse the
   // browser context so this also runs in constrained single-process Chromium.
   const callbackContext = context;
@@ -841,6 +944,8 @@ try {
   await page.getByRole("button",{name:"Progress",exact:true}).click();
   await page.getByText(/No goals yet/).filter({visible:true}).first().waitFor();
   assert.equal(await page.getByText("Read books",{exact:true}).count(),0);
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  assert.equal(await page.getByRole("region",{name:"Water test amount tracking"}).count(),0);
   await page.goto(`${origin}/standby`);
   await page.getByRole("button", { name: "Open Focus" }).click();
   await page.getByText("Timer setup", { exact: true }).waitFor();

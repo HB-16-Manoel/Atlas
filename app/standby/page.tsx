@@ -1,4 +1,7 @@
 "use client";
+import { AmountHabitRow } from "../components/HabitTrackingControls";
+import { habitScheduled, habitCompleted as isHabitCompleted, ruleForDate } from "../lib/habitTracking";
+
 
 import Link from "next/link";
 import Image from "next/image";
@@ -509,10 +512,10 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
   const visibleLink = linkedTask && (!linkedTask.completed || activeSession(timer)) ? linked : "";
   const tasks = ready ? data.tasks.filter((task) => task.date === todayKey).sort((a, b) =>
     Number(a.completed) - Number(b.completed) || a.order - b.order) : [];
-  const habits = ready ? data.habits.filter((habit) => habit.createdAt <= todayKey).sort((a, b) => a.order - b.order) : [];
+  const habits = ready ? data.habits.filter((habit) => habitScheduled(habit, todayKey)).sort((a, b) => a.order - b.order) : [];
   const events = ready ? getUpcomingEvents(data.events, now, new Date(now.getTime() - 15 * 60000)) : [];
   const score = calculateDailyScore(tasks.filter((task) => task.completed).length, tasks.length,
-    habits.filter((habit) => habit.completedDates.includes(todayKey)).length, habits.length);
+    habits.filter((habit) => isHabitCompleted(habit, todayKey)).length, habits.length);
 
   const [requested,setRequested]=useState("");
   const expanded = useRef<HTMLDialogElement>(null);
@@ -614,11 +617,12 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
             </section>
             <section className={`${styles.panel} ${styles.habits}`}>
               <div className={styles.widgetHeading}><h2>Habits</h2>
-                <span className={styles.muted}>{habits.filter((habit) => habit.completedDates.includes(todayKey)).length} / {habits.length} complete</span>
+                <span className={styles.muted}>{habits.filter((habit) => isHabitCompleted(habit, todayKey)).length} / {habits.length} complete</span>
               </div><div className={styles.habitGrid}>
               {habits.length === 0 && <p className={styles.muted}>No active habits.</p>}
-              {habits.map((habit) => <label key={habit.id} className={styles.check}>
-                <input type="checkbox" checked={habit.completedDates.includes(todayKey)}
+              {habits.map((habit) => ruleForDate(habit,todayKey).targetMl!==null ? <AmountHabitRow key={`${habit.id}:${todayKey}`} habit={habit} date={todayKey} today={todayKey}
+                update={change=>data.setHabits(items=>items.map(h=>h.id===habit.id?change(h):h))}/> : <label key={habit.id} className={styles.check}>
+                <input type="checkbox" checked={isHabitCompleted(habit, todayKey)}
                   onChange={() => data.setHabits((items) => items.map((item) => item.id !== habit.id ? item : {
                     ...item,
                     completedDates: item.completedDates.includes(todayKey)

@@ -31,7 +31,7 @@ function Grid({habit,today}:{habit:Habit;today:string}) {
   const [offset,move]=useState(0);
   const [selected,show]=useState<number|null>(null);
   const [tab,focus]=useState<number|null>(null);
-  const {cells,length,back,older,streak,best}=habitWindow(habit.createdAt,today,habit.completedDates,offset,narrow?10:26);
+  const {cells,length,back,older,streak,best}=habitWindow(habit.createdAt,today,habit.completedDates,offset,narrow?10:26,habit);
   const day=selected===null ? undefined : cells[selected];
   function browse(next:number) {move(next);focus(null);show(null)}
   const label=(date:string)=>new Date(date+"T12:00:00").toLocaleDateString("en-US",{month:"short"});

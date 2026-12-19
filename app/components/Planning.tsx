@@ -10,6 +10,9 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
+import { HabitOptions, HabitSettings, AmountHabitRow } from "./HabitTrackingControls";
+import { defaultHabitRule, validHabitRule, habitScheduled, habitCompleted, ruleForDate, type HabitRule, type DrinkEntry } from "../lib/habitTracking";
+
 import { flushSync } from "react-dom";
 
 import { getUpcomingEvents } from "../lib/upcomingEvents";
@@ -57,6 +60,8 @@ export type Habit = {
   order: number;
   createdAt: string;
   completedDates: string[];
+  trackingRules?: HabitRule[];
+  drinks?: DrinkEntry[];
   completionMeta?: Record<
     string,
     {
@@ -406,6 +411,8 @@ export default function Planning({
     setAddingHabit,
   ] = useState(false);
 
+  const [habitOptions, setHabitOptions] = useState(defaultHabitRule);
+  const [habitOptionsError, setHabitOptionsError] = useState("");
   const [
     newHabit,
     setNewHabit,
@@ -847,6 +854,8 @@ export default function Planning({
           b.order
       );
 
+  const scheduledHabits = selectedHabits.filter(h=>habitScheduled(h, selectedDateKey));
+
   const habitById =
     new Map(
       selectedHabits.map(
@@ -880,13 +889,11 @@ export default function Planning({
       : selectedHabits;
 
   const completedHabitsCount =
-    selectedHabits.filter(
+    scheduledHabits.filter(
       (
         habit
       ) =>
-        habit.completedDates.includes(
-          selectedDateKey
-        )
+        habitCompleted(habit, selectedDateKey)
     ).length;
 
   const dailyScore =
@@ -896,14 +903,14 @@ export default function Planning({
           visualTaskCompletedCount,
           selectedTasks.length,
           completedHabitsCount,
-          selectedHabits.length
+          scheduledHabits.length
         );
 
   const allHabitsComplete =
-    selectedHabits.length >
+    scheduledHabits.length >
       0 &&
     completedHabitsCount ===
-      selectedHabits.length;
+      scheduledHabits.length;
 
   /* ============================================================
    * UPCOMING EVENTS
@@ -1651,6 +1658,8 @@ export default function Planning({
         return;
       }
 
+      if (!validHabitRule(habitOptions)) { setHabitOptionsError("Choose at least one day and use positive whole mL amounts (target 100–100,000 mL)."); return; }
+      setHabitOptionsError("");
       const highestOrder =
         habits.length >
         0
@@ -1681,6 +1690,8 @@ export default function Planning({
           createdAt:
             selectedDateKey,
 
+          trackingRules: [{...habitOptions, effectiveFrom: selectedDateKey}],
+          drinks: [],
           completedDates:
             [],
         };
@@ -1694,6 +1705,7 @@ export default function Planning({
         ]
       );
 
+      setHabitOptions(defaultHabitRule());
       setNewHabit(
         ""
       );
@@ -1718,6 +1730,8 @@ export default function Planning({
         return;
       }
 
+      const candidate = habits.find(h=>h.id===id);
+      if (!candidate || !habitScheduled(candidate, selectedDateKey) || ruleForDate(candidate, selectedDateKey).targetMl!==null) return;
       setHabits(
         (
           current
@@ -1735,9 +1749,7 @@ export default function Planning({
               }
 
               const completed =
-                habit.completedDates.includes(
-                  selectedDateKey
-                );
+                habitCompleted(habit, selectedDateKey);
 
               return {
                 ...habit,
@@ -6325,7 +6337,7 @@ export default function Planning({
                       }
                       /
                       {
-                        selectedHabits.length
+                        scheduledHabits.length
                       }{" "}
                       complete
                     </p>
@@ -6419,6 +6431,8 @@ export default function Planning({
                           false
                         );
 
+                        setHabitOptions(defaultHabitRule());
+                        setHabitOptionsError("");
                         setAddingHabit(
                           true
                         );
@@ -6482,6 +6496,9 @@ export default function Planning({
                     className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-white outline-none placeholder:text-white/30 focus:border-[#5B7CFF]/50"
                   />
 
+                  <HabitOptions value={habitOptions} onChange={setHabitOptions}/>
+                  {habitOptionsError && <p role="alert" className="mt-2 text-sm text-red-300">{habitOptionsError}</p>}
+
                   <div className="mt-3 flex justify-end gap-2">
                     <button
                       onClick={() => {
@@ -6529,9 +6546,7 @@ export default function Planning({
                     habitDisplayIndex
                   ) => {
                     const completed =
-                      habit.completedDates.includes(
-                        selectedDateKey
-                      );
+                      habitCompleted(habit, selectedDateKey);
 
                     const isEditing =
                       editingHabitId ===
@@ -6553,6 +6568,12 @@ export default function Planning({
                           item.id ===
                           habit.id
                       );
+
+                    if (ruleForDate(habit, selectedDateKey).targetMl !== null && !habitReorderMode) {
+                      return <AmountHabitRow key={`${habit.id}:${selectedDateKey}`} habit={habit} date={selectedDateKey} today={formatDateKey(today)}
+                        update={change=>setHabits(current=>current.map(h=>h.id===habit.id?change(h):h))}
+                        onDelete={()=>deleteHabit(habit.id)}/>;
+                    }
 
                     return (
                       <div
@@ -6765,7 +6786,7 @@ export default function Planning({
                                 )
                               }
 
-                              disabled={habitReorderMode}
+                              disabled={habitReorderMode || !habitScheduled(habit, selectedDateKey) || ruleForDate(habit, selectedDateKey).targetMl !== null}
 
                               aria-label={
                                 completed
@@ -6892,6 +6913,9 @@ export default function Planning({
                               )}
                             </div>
 
+                            {!habitReorderMode && <HabitSettings habit={habit} today={formatDateKey(today)}
+                              update={change=>setHabits(current=>current.map(h=>h.id===habit.id?change(h):h))}/>}
+                            {!habitScheduled(habit,selectedDateKey) && <span className="text-xs text-white/40">Not scheduled</span>}
                             {/* STATUS DOT */}
 
                             {!habitReorderMode && (
@@ -7430,7 +7454,7 @@ export default function Planning({
                 >
                   {completedHabitsCount}
                   {" / "}
-                  {selectedHabits.length}
+                  {scheduledHabits.length}
                 </span>
               </div>
 
@@ -7439,12 +7463,12 @@ export default function Planning({
                   className="h-full rounded-full bg-[#5B7CFF] transition-[width] duration-500 ease-out"
                   style={{
                     width:
-                      selectedHabits.length >
+                      scheduledHabits.length >
                       0
                         ? `${Math.min(
                             100,
                             (completedHabitsCount /
-                              selectedHabits.length) *
+                              scheduledHabits.length) *
                               100
                           )}%`
                         : "0%",
@@ -7458,7 +7482,7 @@ export default function Planning({
             <div className="mt-5 rounded-xl border border-white/[0.07] bg-white/[0.025] px-4 py-2.5">
               {selectedTasks.length ===
                 0 &&
-              selectedHabits.length ===
+              scheduledHabits.length ===
                 0 ? (
                 <p className="text-sm text-white/35">
                   Nothing planned for this day.
@@ -7489,10 +7513,10 @@ export default function Planning({
                   {" · "}
                   {Math.max(
                     0,
-                    selectedHabits.length -
+                    scheduledHabits.length -
                       completedHabitsCount
                   )}{" "}
-                  {selectedHabits.length -
+                  {scheduledHabits.length -
                     completedHabitsCount ===
                   1
                     ? "habit"

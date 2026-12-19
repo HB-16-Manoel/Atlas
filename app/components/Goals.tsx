@@ -1,4 +1,6 @@
 "use client";
+import { habitScheduled, habitCompleted as isHabitCompleted, ruleForDate, amountOnDate, formatAmount } from "../lib/habitTracking";
+
 
 import { useRef, useState } from "react";
 import GoalBrowser from "./GoalBrowser";
@@ -171,8 +173,8 @@ function AccountGoals({
                     <span>{t.text}<small>Task · Today</small></span>
               </label>),
               ...routines.map(h=><label key={h.cloudId}>
-                    <input type="checkbox" disabled={h.createdAt>today} checked={h.completedDates.includes(today)} onChange={()=>toggleHabit(h.id,today)}/>
-                    <span>{h.name}<small>Habit · Today</small></span>
+                    <input type="checkbox" disabled={!habitScheduled(h,today) || ruleForDate(h,today).targetMl!==null} checked={isHabitCompleted(h,today)} onChange={()=>toggleHabit(h.id,today)}/>
+                    <span>{h.name}<small>{!habitScheduled(h,today)?"Habit · Not scheduled":ruleForDate(h,today).targetMl!==null?`${formatAmount(amountOnDate(h,today))} / ${formatAmount(ruleForDate(h,today).targetMl!)} · Log in Planning`:"Habit · Today"}</small></span>
               </label>),
             ];
             const next = milestones.find(m=>!m.completed_at);
@@ -377,7 +379,7 @@ function AccountGoals({
                           activeHabits.map((habit) => ({
                             id: habit.cloudId!,
                             label: habit.name,
-                            detail: `${habit.completedDates.length} check-ins`,
+                            detail: `${new Set([...habit.completedDates,...(habit.drinks??[]).map(d=>d.date)].filter(date=>isHabitCompleted(habit,date))).size} check-ins`,
                           })),
                         )}
                       </div>

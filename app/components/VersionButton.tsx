@@ -9,6 +9,7 @@ import { useAuth } from "./AuthProvider";
 import css from "./versions.module.css";
 
 const notes: Record<string, string> = {
+  "2.5.0": "Hydration and repeat days",
   "2.4.1": "Progress polish and habit streaks",
   "2.4.0": "Goal categories and habit history",
   "2.3.2": "V1 sample data",

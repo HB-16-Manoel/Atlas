@@ -127,3 +127,5 @@
 .results h3 {border-top:1px solid #ffffff12;padding-top:10px;}
 .browser header {display:grid;grid-template-columns:1fr auto auto;gap:8px;}
 .point:last-of-type .axis[data-period="3 Months"] {display:block;}
+
+.squares button[data-state="Not scheduled"] { background:transparent; border:1px solid #ffffff0d; }
