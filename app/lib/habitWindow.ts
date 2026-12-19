@@ -1,3 +1,4 @@
+import { daysSinceMonday } from "./calendarWeek.ts";
 import { habitScheduled, habitCompleted, type TrackedHabit } from "./habitTracking.ts";
 const dayMs=86400000;
 const ordinal=(key:string)=>Date.parse(key+"T00:00:00Z")/dayMs;
@@ -9,7 +10,7 @@ export function habitWindow(start:string, today:string, completions:string[], of
   const checked=new Set(completions);
   const eligible=(date:string)=>habit?habitScheduled(habit,date):true;
   const done=(date:string)=>habit?habitCompleted(habit,date):checked.has(date);
-  const monday=(n:number)=>n-(new Date(n*dayMs).getUTCDay()+6)%7;
+  const monday=(n:number)=>n-daysSinceMonday(new Date(n*dayMs).getUTCDay());
   const firstWeek=monday(Math.min(first,last)), lastWeek=monday(last);
   const total=1+(lastWeek-firstWeek)/7;
   const length=Math.min(width,total);

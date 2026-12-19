@@ -56,13 +56,12 @@
 .dialog footer { position:sticky; bottom:-24px; padding:10px 0; background:#141824; }
 
 .optionBar,.repeat,.formActions { display:flex; align-items:center; gap:8px; }
-.optionBar { flex-wrap:wrap; gap:8px 12px; }
+.optionBar { flex-wrap:wrap; gap:8px 20px; }
 .repeat { flex-wrap:wrap; }
-.repeat > span { font-size:12px; }
 .formActions { margin-left:auto; }
-.disclosure { display:inline-flex; align-items:center; gap:6px; border:1px solid #ffffff25; background:#ffffff08; border-radius:8px; padding:7px 10px; color:#e0e6f7; font-weight:550; cursor:pointer; }
+.disclosure { display:inline-flex; align-items:center; gap:6px; border:1px solid #ffffff25; background:#ffffff08; border-radius:8px; padding:7px 10px; color:#e0e6f7; font-weight:450; cursor:pointer; }
 .disclosure:hover,.disclosure[aria-expanded=true] { background:#5b7cff16; border-color:#5b7cff60; }
-.disclosure .chevron { stroke-width:2.6; }
+.disclosure .chevron { width:11px; height:11px; stroke-width:2.6; }
 .disclosure[aria-expanded=true] .chevron,.logAction[aria-expanded=true] .chevron { transform:rotate(90deg); }
 .reveal { display:grid; grid-template-rows:0fr; opacity:0; transition:grid-template-rows 180ms ease,opacity 150ms ease; }
 .reveal[data-open=true] { grid-template-rows:1fr; opacity:1; }
@@ -86,7 +85,7 @@
 @media (prefers-reduced-motion:reduce) { .reveal { transition:none; } }
 
 .rowDelete,.deleteSpacer { width:28px; height:28px; flex:none; }
-.rowDelete { opacity:0; color:#ffffff60; font-size:19px; cursor:pointer; border-radius:8px; }
-.row:hover .rowDelete,.rowDelete:focus-visible { opacity:1; }
+.rowDelete { display:grid; place-items:center; opacity:0; color:#ffffff80; cursor:pointer; border-radius:8px; }
+.row:hover .rowDelete,:global(.group):hover > .rowDelete,.rowDelete:focus-visible { opacity:1; }
 .rowDelete:hover { background:#ffffff0b; color:#ffffffcc; }
 @media (max-width:767px) { .rowDelete,.deleteSpacer { display:none; } }

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Task, Habit } from "./Planning";
 import { historyFor, trend, periods, streaks, insight, dayKey, type Day, type Period } from "../lib/progressHistory";
+import { daysSinceMonday } from "../lib/calendarWeek";
 import Goals from "./Goals";
 import css from "./progress.module.css";
 
@@ -48,7 +49,7 @@ function ScoreChart({days}: {days: Day[]}) {
         {detail(points[selected])}
       </output>}
     </div>
-    <div className={css.caption}><span>{period==="3 Months"?"Week starting Sunday":"Daily Score"}</span><span>{periods[period]}</span></div>
+    <div className={css.caption}><span>{period==="3 Months"?"Week starting Monday":"Daily Score"}</span><span>{periods[period]}</span></div>
   </section>;
 }
 
@@ -78,7 +79,7 @@ export default function Progress({tasks,habits,toggleTask,toggleHabit}:{
     return ()=>{clearInterval(interval);document.removeEventListener("visibilitychange",update)};
   },[]);
   const days=useMemo(()=>historyFor(new Date(key+"T12:00:00"),tasks,habits),[key,tasks,habits]);
-  const week=days.slice(-1-days[days.length-1].date.getDay());
+  const week=days.slice(-1-daysSinceMonday(days[days.length-1].date.getDay()));
   const sum=(field:"done"|"scheduled"|"logged"|"active")=>week.reduce((n,d)=>n+d[field],0);
   const {current,best}=streaks(days);
   const atlasInsight = insight(days);

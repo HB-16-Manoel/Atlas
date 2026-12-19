@@ -20,7 +20,7 @@ for(const period of Object.keys(periods)){
   assert(trend(sparse,period).some(v=>v.score===null));
 }
 assert.equal(trend(sparse,"Year").at(-1).score,33);
-assert.equal(trend(sparse,"3 Months").at(-1).score,33);
+assert.equal(trend(sparse,"3 Months").at(-1).score,0);
 assert.deepEqual(streaks(full.slice(-30)),{current:30,best:28});
 const morning = [...full.slice(-3),zero.at(-1)];
 assert.deepEqual(streaks(morning),{current:3,best:3});
@@ -51,8 +51,8 @@ console.log("PASS: complete habit history, before start, individual streak, spar
 const yearTurn=historyFor(new Date(2027,0,1,12),[],[]);
 const weeks=trend(yearTurn,"3 Months");
 assert.equal(weeks.length,12);
-assert.equal(weeks.at(-1).total,6);
-assert.match(weeks.at(-1).range,/Dec 27, 2026.*Jan 1, 2027.*Week so far/);
+assert.equal(weeks.at(-1).total,5);
+assert.match(weeks.at(-1).range,/Dec 28, 2026.*Jan 1, 2027.*Week so far/);
 assert.equal(weeks.at(-2).total,7);
 assert.equal(trend(yearTurn,"Week").length,7);
 assert.equal(trend(yearTurn,"Month").length,30);
@@ -63,3 +63,10 @@ const broken=habitWindow("2026-12-29","2027-01-05",["2026-12-29","2026-12-30","2
 assert.equal(broken.best,4);
 assert.equal(broken.streak,1);
 console.log("PASS: year turn, leap month, partial week and historical best habit streak");
+
+const sunday = trend(historyFor(new Date(2027,0,3,12),[],[]),"3 Months").at(-1);
+assert.equal(sunday.total,7);
+assert.doesNotMatch(sunday.range,/Week so far/);
+const monday = trend(historyFor(new Date(2027,0,4,12),[],[]),"3 Months").at(-1);
+assert.equal(monday.total,1);
+assert.match(monday.range,/Week so far/);

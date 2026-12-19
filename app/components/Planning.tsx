@@ -10,9 +10,10 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
-import { HabitOptions, HabitSettings, AmountHabitRow } from "./HabitTrackingControls";
+import { HabitOptions, HabitSettings, AmountHabitRow, HabitDeleteButton } from "./HabitTrackingControls";
 import { defaultHabitRule, validHabitRule, habitScheduled, habitCompleted, ruleForDate, type HabitRule, type DrinkEntry } from "../lib/habitTracking";
 
+import { startOfCalendarWeek as startOfWeek } from "../lib/calendarWeek";
 import { useLocalDay } from "../hooks/useLocalDay";
 import { flushSync } from "react-dom";
 
@@ -182,27 +183,6 @@ function startOfDay(date: Date) {
   return d;
 }
 
-function startOfWeek(date: Date) {
-  const d = startOfDay(date);
-
-  d.setDate(d.getDate() - d.getDay());
-
-  return d;
-}
-
-function startOfMobileWeek(date: Date) {
-  const d = startOfDay(date);
-  const mondayOffset =
-    (d.getDay() + 6) %
-    7;
-
-  d.setDate(
-    d.getDate() -
-      mondayOffset
-  );
-
-  return d;
-}
 
 function isSameDay(a: Date, b: Date) {
   return (
@@ -633,7 +613,7 @@ export default function Planning({
     );
 
   const mobileWeekStart =
-    startOfMobileWeek(
+    startOfWeek(
       selectedDate
     );
 
@@ -6481,7 +6461,7 @@ export default function Planning({
                       onClick={
                         addHabit
                       }
-                      className="cursor-pointer rounded-lg bg-[#5B7CFF] px-4 py-2 text-sm font-medium transition hover:opacity-90"
+                      className="cursor-pointer rounded-lg bg-[#5B7CFF] px-4 py-2 text-sm font-medium text-white transition hover:opacity-90"
                     >
                       {isFutureHabitDate ? "Schedule" : "Add"}
                     </button>
@@ -6949,56 +6929,8 @@ export default function Planning({
                             {/* DELETE */}
 
                             {!habitReorderMode && (
-                              <button
-                                onPointerDown={(
-                                  event
-                                ) =>
-                                  event.stopPropagation()
-                                }
-
-                                onDoubleClick={(
-                                  event
-                                ) =>
-                                  event.stopPropagation()
-                                }
-
-                                onClick={() =>
-                                  askToDeleteHabit(
-                                    habit.id
-                                  )
-                                }
-
-                                disabled={
-                                  selectedDateIsPast
-                                }
-
-                                className={`relative hidden h-7 w-7 shrink-0 items-center justify-center rounded-lg text-white/30 transition-all duration-200 md:flex ${
-                                  selectedDateIsPast
-                                    ? "cursor-default opacity-0"
-                                    : "cursor-pointer opacity-0 hover:bg-white/5 hover:text-white/80 group-hover:opacity-100"
-                                }`}
-                              >
-                                <svg
-                                  width="16"
-                                  height="16"
-                                  viewBox="0 0 16 16"
-                                  fill="none"
-                                >
-                                  <path
-                                    d="M4.25 4.25L11.75 11.75"
-                                    stroke="currentColor"
-                                    strokeWidth="1.4"
-                                    strokeLinecap="round"
-                                  />
-
-                                  <path
-                                    d="M11.75 4.25L4.25 11.75"
-                                    stroke="currentColor"
-                                    strokeWidth="1.4"
-                                    strokeLinecap="round"
-                                  />
-                                </svg>
-                              </button>
+                              <HabitDeleteButton name={habit.name}
+                                onClick={selectedDateIsPast ? undefined : () => askToDeleteHabit(habit.id)}/>
                             )}
                           </>
                         )}

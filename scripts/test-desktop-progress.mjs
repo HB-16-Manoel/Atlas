@@ -901,7 +901,7 @@ try {
 
   await page.reload();
   await page.getByRole("button",{name:"Planning",exact:true}).click();
-  if(new Date(today+"T12:00:00").getDay()===0)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
+  if(new Date(today+"T12:00:00").getDay()===1)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
   const priorLabel=prior.toLocaleDateString("en-US",{weekday:"short"})+" "+prior.getDate();
   await page.getByRole("button",{name:priorLabel,exact:true}).click();
   assert.equal(await page.getByRole("button",{name:"+ Add habit",exact:true}).count(),0);
@@ -915,7 +915,7 @@ try {
   await page.getByRole("button",{name:"Progress",exact:true}).click();
   await page.getByRole("button",{name:priorKey+" · Daily Score "+Math.round(100*(priorDone+1)/priorTotal)+"/100",exact:true}).waitFor();
   await page.getByRole("button",{name:"Planning",exact:true}).click();
-  if(new Date(today+"T12:00:00").getDay()===0)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
+  if(new Date(today+"T12:00:00").getDay()===1)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
   await page.getByRole("button",{name:priorLabel,exact:true}).click();
   await water.getByRole("button",{expanded:false}).click();
   await water.getByRole("button",{name:"Remove 2.2 L entry",exact:true}).click();

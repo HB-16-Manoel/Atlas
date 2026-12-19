@@ -1,3 +1,4 @@
+import { daysSinceMonday } from "./calendarWeek.ts";
 import { habitScheduled, habitCompleted } from "./habitTracking.ts";
 import { calculateDailyScore } from "./dailyScore.ts";
 import type { Task, Habit } from "../components/Planning";
@@ -46,9 +47,9 @@ export function trend(days: Day[], period: Period) {
       groups[groups.length-1].push(day);
     }
   } else {
-    // Match the Sunday start used by the weekly Completion card.
+    // Match the Monday start used by the weekly Completion card.
     const size = period === "3 Months" ? 7 : 1;
-    const elapsedWeekDays = (days.at(-1)?.date.getDay() ?? 0) + 1;
+    const elapsedWeekDays = daysSinceMonday(days.at(-1)?.date.getDay() ?? 1) + 1;
     const recent = days.slice(period === "Week" ? -7 : period === "Month" ? -30 : -(77 + elapsedWeekDays));
     for (let i=0; i<recent.length; i+=size) groups.push(recent.slice(i,i+size));
   }

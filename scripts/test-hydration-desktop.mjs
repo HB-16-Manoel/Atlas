@@ -327,7 +327,7 @@ try {
 
   await page.reload();
   await page.getByRole("button",{name:"Planning",exact:true}).click();
-  if(new Date(today+"T12:00:00").getDay()===0)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
+  if(new Date(today+"T12:00:00").getDay()===1)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
   const priorLabel=prior.toLocaleDateString("en-US",{weekday:"short"})+" "+prior.getDate();
   await page.getByRole("button",{name:priorLabel,exact:true}).click();
   assert.equal(await page.getByRole("button",{name:"+ Add habit",exact:true}).count(),0);
@@ -341,7 +341,7 @@ try {
   await page.getByRole("button",{name:"Progress",exact:true}).click();
   await page.getByRole("button",{name:priorKey+" · Daily Score "+Math.round(100*(priorDone+1)/priorTotal)+"/100",exact:true}).waitFor();
   await page.getByRole("button",{name:"Planning",exact:true}).click();
-  if(new Date(today+"T12:00:00").getDay()===0)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
+  if(new Date(today+"T12:00:00").getDay()===1)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
   await page.getByRole("button",{name:priorLabel,exact:true}).click();
   await water.getByRole("button",{expanded:false}).click();
   await water.getByRole("button",{name:"Remove 2.2 L entry",exact:true}).click();
@@ -374,6 +374,17 @@ try {
   assert.equal(await rest.getByRole("button",{name:"Custom amount",exact:true}).count(),0);
   if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-rest-audit.png",fullPage:true});
   console.log("PASS: future and unscheduled dates cannot log amounts");
+  const firstDay = page.getByRole("button",{name:/^Mon\s+\d/}).filter({visible:true});
+  const lastDay = page.getByRole("button",{name:/^Sun\s+\d/}).filter({visible:true});
+  assert((await firstDay.boundingBox()).x < (await lastDay.boundingBox()).x);
+  for (const name of ["Existing habit","Water test"]) {
+    const rowName=page.getByText(name,{exact:true}).filter({visible:true});
+    await rowName.hover();
+    const remove=page.getByRole("button",{name:"Delete "+name,exact:true});
+    await remove.waitFor();
+    assert.equal(await remove.evaluate(button=>getComputedStyle(button).opacity),"1");
+  }
+  console.log("PASS: Monday-first desktop calendar and shared habit delete affordances");
   // Jump across local midnight and simulate returning to the tab.
   await page.clock.setFixedTime(new Date(today+"T23:59:50"));
   await page.reload();

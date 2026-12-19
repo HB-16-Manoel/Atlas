@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import type { Habit } from "./Planning";
 import { amountOnDate, completionThreshold, editHabitRule, formatAmount, habitCompleted, habitScheduled, ruleForDate, validHabitRule, type HabitRule } from "../lib/habitTracking";
+import { mondayFirstWeekdays } from "../lib/calendarWeek";
 import css from "./habitTracking.module.css";
 
 function Chevron() {
@@ -21,8 +22,8 @@ export function HabitOptions({value,onChange,expanded=false,actions}:{
       <button type="button" className={css.disclosure} aria-controls={id} aria-expanded={open} onClick={()=>setOpen(!open)}>
         <Chevron/>More options
       </button>
-      <div role="group" aria-label="Repeat days" className={css.repeat}><span>Repeat days</span><div className={css.days}>
-        {[1,2,3,4,5,6,0].map(day=><button type="button" key={day} aria-label={["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day]}
+      <div role="group" aria-label="Repeat days" className={css.repeat}><div className={css.days}>
+        {mondayFirstWeekdays.map(day=><button type="button" key={day} aria-label={["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day]}
           aria-pressed={value.repeatDays.includes(day)} onClick={()=>onChange({...value,repeatDays:value.repeatDays.includes(day)?value.repeatDays.filter(d=>d!==day):[...value.repeatDays,day].sort()})}>
           {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][day]}</button>)}
       </div></div>
@@ -74,6 +75,16 @@ export function HabitSettings({habit,today,update}:{habit:Habit;today:string;upd
       </form>
     </dialog>
   </>;
+}
+
+export function HabitDeleteButton({name, onClick}: {name: string; onClick?: () => void}) {
+  if (!onClick) return <span className={css.deleteSpacer}/>;
+  return <button type="button" className={css.rowDelete} aria-label={`Delete ${name}`}
+    onPointerDown={event => event.stopPropagation()} onClick={onClick}>
+    <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">
+      <path d="M4.25 4.25l7.5 7.5m0-7.5-7.5 7.5" fill="none" stroke="currentColor" strokeWidth="1.25" strokeLinecap="round"/>
+    </svg>
+  </button>;
 }
 
 export function AmountHabitRow({habit,date,today,update,onDelete,alignPlanning=false}:{habit:Habit;date:string;today:string;update:Update;onDelete?:()=>void;alignPlanning?:boolean}) {
@@ -130,8 +141,8 @@ export function AmountHabitRow({habit,date,today,update,onDelete,alignPlanning=f
       }}>{canLog ? "Log" : "Details"}<Chevron/></button>
       <HabitSettings habit={habit} today={today} update={update}/>
       <span className={css.statusDot} aria-hidden="true" data-complete={complete}/>
-      {onDelete ? <button type="button" className={css.rowDelete} aria-label={`Delete ${habit.name}`}
-        onClick={()=>{setOpen(true);setConfirm(true)}}>×</button> : alignPlanning && <span className={css.deleteSpacer}/>}
+      {(alignPlanning || onDelete) && <HabitDeleteButton name={habit.name}
+        onClick={onDelete ? () => {setOpen(true);setConfirm(true)} : undefined}/> }
     </div>
     {open && <div id={id} className={css.logger}>
       {canLog && <p>Counts as complete at {formatAmount(completionThreshold(target))}</p>}
