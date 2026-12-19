@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import type { Habit } from "./Planning";
 import { amountOnDate, completionThreshold, editHabitRule, formatAmount, habitCompleted, habitScheduled, ruleForDate, validHabitRule, type HabitRule } from "../lib/habitTracking";
 import css from "./habitTracking.module.css";
@@ -11,14 +11,28 @@ function Chevron() {
 
 type Update = (change: (habit: Habit) => Habit) => void;
 
-export function HabitOptions({value,onChange,expanded=false}:{value:HabitRule;onChange:(rule:HabitRule)=>void;expanded?:boolean}) {
-  const id=useId();
-  return <details className={css.options} open={expanded || undefined}>
-    <summary><Chevron/>More options</summary>
-    <div className={css.fields}>
+export function HabitOptions({value,onChange,expanded=false,actions}:{
+  value:HabitRule; onChange:(rule:HabitRule)=>void; expanded?:boolean; actions?:ReactNode;
+}) {
+  const id = useId();
+  const [open, setOpen] = useState(expanded);
+  return <div className={css.options}>
+    <div className={css.optionBar}>
+      <button type="button" className={css.disclosure} aria-controls={id} aria-expanded={open} onClick={()=>setOpen(!open)}>
+        <Chevron/>More options
+      </button>
+      <div role="group" aria-label="Repeat days" className={css.repeat}><span>Repeat days</span><div className={css.days}>
+        {[1,2,3,4,5,6,0].map(day=><button type="button" key={day} aria-label={["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day]}
+          aria-pressed={value.repeatDays.includes(day)} onClick={()=>onChange({...value,repeatDays:value.repeatDays.includes(day)?value.repeatDays.filter(d=>d!==day):[...value.repeatDays,day].sort()})}>
+          {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][day]}</button>)}
+      </div></div>
+      {actions && <div className={css.formActions}>{actions}</div>}
+    </div>
+    <div id={id} className={css.reveal} data-open={open} aria-hidden={!open} inert={!open}>
+      <div className={css.revealBody}><div className={css.fields}>
       <button type="button" className={css.toggle} role="switch" aria-checked={value.targetMl !== null}
         onClick={() => onChange({...value, targetMl: value.targetMl === null ? 2600 : null})}>
-        Track amount <span className={css.switchTrack} aria-hidden="true"/>
+        Hydration tracker <span className={css.switchTrack} aria-hidden="true"/>
       </button>
       {value.targetMl!==null && <>
         <label className={css.field}>Daily target (mL)<input type="number" min="100" max="100000" step="1" value={value.targetMl||""}
@@ -35,13 +49,9 @@ export function HabitOptions({value,onChange,expanded=false}:{value:HabitRule;on
           {value.quickAmounts.length<8 && <button type="button" className={css.link} onClick={()=>onChange({...value,quickAmounts:[...value.quickAmounts,{label:"Bottle",amountMl:1200}]})}>+ Save a quick amount</button>}
         </fieldset>
       </>}
-      <fieldset aria-describedby={id}><legend>Repeat days</legend><div className={css.days}>
-        {[1,2,3,4,5,6,0].map(day=><button type="button" key={day} aria-label={["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day]}
-          aria-pressed={value.repeatDays.includes(day)} onClick={()=>onChange({...value,repeatDays:value.repeatDays.includes(day)?value.repeatDays.filter(d=>d!==day):[...value.repeatDays,day].sort()})}>
-          {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][day]}</button>)}
-      </div><p id={id}>{value.repeatDays.length ? "" : "Select at least one day."}</p></fieldset>
+      </div></div>
     </div>
-  </details>;
+  </div>;
 }
 
 export function HabitSettings({habit,today,update}:{habit:Habit;today:string;update:Update}) {
@@ -66,45 +76,77 @@ export function HabitSettings({habit,today,update}:{habit:Habit;today:string;upd
   </>;
 }
 
-export function AmountHabitRow({habit,date,today,update,onDelete}:{habit:Habit;date:string;today:string;update:Update;onDelete?:()=>void}) {
+export function AmountHabitRow({habit,date,today,update,onDelete,alignPlanning=false}:{habit:Habit;date:string;today:string;update:Update;onDelete?:()=>void;alignPlanning?:boolean}) {
   const [open,setOpen]=useState(false),[custom,setCustom]=useState(false),[amount,setAmount]=useState(""),[edit,setEdit]=useState<string|null>(null),[error,setError]=useState("");
   const [confirm,setConfirm]=useState(false);
+  const [nameDraft,setNameDraft]=useState<string|null>(null);
+  const renameCancelled=useRef(false);
+  function finishRename() {
+    const name=nameDraft?.trim();
+    if (!renameCancelled.current && name && name!==habit.name) update(h=>({...h,name}));
+    setNameDraft(null);
+  }
   const rule=ruleForDate(habit,date),target=rule.targetMl??0,total=amountOnDate(habit,date),scheduled=habitScheduled(habit,date);
   const complete=habitCompleted(habit,date),entries=(habit.drinks??[]).filter(e=>e.date===date);
   const canLog=scheduled&&date<=today;
   const id=useId();
-  const log=(n:number)=>{
+  const log=(n:number, entryId?:string)=>{
     if(!canLog)return;
     if(!Number.isInteger(n)||n<=0||n>100000){setError("Enter a whole amount from 1 to 100,000 mL.");return;}
     const entry={id:crypto.randomUUID(),date,amountMl:n,recordedAt:new Date().toISOString()};
-    update(h=>({...h,drinks:edit?(h.drinks??[]).map(d=>d.id===edit?{...d,amountMl:n}:d):[...(h.drinks??[]),entry]}));
+    update(h=>({...h,drinks:entryId?(h.drinks??[]).map(d=>d.id===entryId?{...d,amountMl:n}:d):[...(h.drinks??[]),entry]}));
     setError("");setEdit(null);setCustom(false);setAmount("");
   };
   return <section className={css.amountHabit} data-progress={total >= target ? "target" : complete ? "complete" : "partial"} aria-label={habit.name+" amount tracking"}>
     <div className={css.row}>
-      <button className={css.open} aria-expanded={open} aria-controls={id} onClick={()=>setOpen(!open)}>
-        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="13"/>{total > 0 && <circle cx="16" cy="16" r="13" pathLength="100" strokeDasharray={`${target?Math.min(100,total/target*100):0} 100`}/>}</svg>
-        <span className={css.name}>{habit.name}<small>{!scheduled?"Not scheduled":date>today?"Upcoming":total>=target?"Target reached":complete?"Complete":""}</small></span>
-        <span className={css.total} aria-live="polite">{target>=1000?`${Number((total/1000).toFixed(3))} / ${Number((target/1000).toFixed(3))} L`:`${total} / ${target} mL`}</span>
-        <span className={css.logAction}>{canLog ? "Log" : "Details"}<Chevron/></span>
-      </button>
+      <svg className={css.ring} viewBox="0 0 32 32" aria-hidden="true">
+        <circle cx="16" cy="16" r="14"/>
+        {total > 0 && <circle cx="16" cy="16" r="14" pathLength="100" strokeDasharray={`${Math.min(100,total/target*100)} 100`}/>}
+      </svg>
+      <div className={css.name}>
+        {nameDraft === null ? <span onDoubleClick={()=>{
+          if (date < today) return;
+          renameCancelled.current=false;
+          setNameDraft(habit.name);
+        }}>{habit.name}</span> : <input autoFocus aria-label="Edit habit name" value={nameDraft}
+          onChange={event=>setNameDraft(event.target.value)} onBlur={finishRename}
+          onKeyDown={event=>{
+            if(event.key==="Escape") { renameCancelled.current=true; event.currentTarget.blur(); }
+            if(event.key==="Enter") event.currentTarget.blur();
+          }}/>}
+        <small>{!scheduled?"Not scheduled":date>today?"Upcoming":total>=target?"Target reached":complete?"Complete":""}</small>
+      </div>
+      {!open && canLog && rule.quickAmounts.length > 0 && <div className={css.shortcuts}>
+        {rule.quickAmounts.map((quick,index)=><button type="button" key={index}
+          aria-label={`Log ${formatAmount(quick.amountMl)}${quick.label.trim() ? " · "+quick.label.trim() : ""}`}
+          title={`Add ${formatAmount(quick.amountMl)}`} onClick={()=>log(quick.amountMl)}>
+          {quick.label.trim() || "Quick add"}
+        </button>)}
+      </div>}
+      <span className={css.total} aria-live="polite">{target>=1000?`${Number((total/1000).toFixed(3))} / ${Number((target/1000).toFixed(3))} L`:`${total} / ${target} mL`}</span>
+      <button type="button" className={css.logAction} aria-expanded={open} aria-controls={id} onClick={()=>{
+        if (open) {setEdit(null);setCustom(false);setAmount("");setError("");setConfirm(false);}
+        setOpen(!open);
+      }}>{canLog ? "Log" : "Details"}<Chevron/></button>
       <HabitSettings habit={habit} today={today} update={update}/>
+      <span className={css.statusDot} aria-hidden="true" data-complete={complete}/>
+      {onDelete ? <button type="button" className={css.rowDelete} aria-label={`Delete ${habit.name}`}
+        onClick={()=>{setOpen(true);setConfirm(true)}}>×</button> : alignPlanning && <span className={css.deleteSpacer}/>}
     </div>
     {open && <div id={id} className={css.logger}>
       {canLog && <p>Counts as complete at {formatAmount(completionThreshold(target))}</p>}
       {canLog && <div className={css.actions}>
-        <button onClick={()=>{setEdit(null);log(250)}} disabled={edit!==null}>+250 mL</button>
         {rule.quickAmounts.map((q,i)=><button key={i} disabled={edit!==null} onClick={()=>log(q.amountMl)}>+{formatAmount(q.amountMl)}{q.label?" "+q.label:""}</button>)}
         <button onClick={()=>{setCustom(true);setEdit(null);setAmount("")}}>Custom amount</button>
       </div>}
       {!canLog && <p>{!scheduled?"No check-in scheduled.":"Logging opens on this date."}</p>}
-      {custom && canLog && <form className={css.custom} onSubmit={e=>{e.preventDefault();log(Number(amount))}}>
+      {custom && canLog && <form className={css.custom} onSubmit={e=>{e.preventDefault();log(Number(amount),edit??undefined)}}>
         <label>{edit?"Correct amount (mL)":"Amount (mL)"}<input autoFocus type="number" min="1" max="100000" step="1" required value={amount} onChange={e=>setAmount(e.target.value)}/></label>
         <button className={css.primary} type="submit">{edit?"Save correction":"Log amount"}</button>
         <button type="button" onClick={()=>{setCustom(false);setEdit(null);setError("")}}>Cancel</button>
       </form>}
       {error && <p role="alert">{error}</p>}
-      {entries.length>0 && <ul className={css.entries}>{entries.map(entry=><li key={entry.id}>
+      {entries.length>0 && <ul className={css.entries}>{[...entries].reverse().map(entry=><li key={entry.id}>
         <span>{formatAmount(entry.amountMl)} <small>{new Date(entry.recordedAt).toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"})}</small></span>
         <div><button disabled={!canLog} aria-label={"Edit "+formatAmount(entry.amountMl)+" entry"} onClick={()=>{setEdit(entry.id);setAmount(String(entry.amountMl));setCustom(true)}}>Edit</button>
         <button aria-label={"Remove "+formatAmount(entry.amountMl)+" entry"} onClick={()=>{update(h=>({...h,drinks:(h.drinks??[]).filter(d=>d.id!==entry.id)}));if(edit===entry.id){setEdit(null);setCustom(false)}}}>Remove</button></div>

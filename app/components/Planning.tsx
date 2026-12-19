@@ -6456,15 +6456,12 @@ export default function Planning({
                         );
                       }
                     }}
-                    placeholder="Add a daily habit"
+                    placeholder="Add a habit"
                     className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-white outline-none placeholder:text-white/30 focus:border-[#5B7CFF]/50"
                   />
 
                   {isFutureHabitDate && <p className="mt-2 text-xs text-white/55">Starts {formatDate(selectedDate)}</p>}
-                  <HabitOptions value={habitOptions} onChange={setHabitOptions}/>
-                  {habitOptionsError && <p role="alert" className="mt-2 text-sm text-red-300">{habitOptionsError}</p>}
-
-                  <div className="mt-3 flex justify-end gap-2">
+                  <HabitOptions value={habitOptions} onChange={setHabitOptions} actions={<>
                     <button
                       onClick={() => {
                         setAddingHabit(
@@ -6488,7 +6485,8 @@ export default function Planning({
                     >
                       {isFutureHabitDate ? "Schedule" : "Add"}
                     </button>
-                  </div>
+                  </>}/>
+                  {habitOptionsError && <p role="alert" className="mt-2 text-sm text-red-300">{habitOptionsError}</p>}
                 </div>
               )}
 
@@ -6535,7 +6533,7 @@ export default function Planning({
                       );
 
                     if (ruleForDate(habit, selectedDateKey).targetMl !== null && !habitReorderMode) {
-                      return <AmountHabitRow key={`${habit.id}:${selectedDateKey}`} habit={habit} date={selectedDateKey} today={formatDateKey(today)}
+                      return <AmountHabitRow alignPlanning key={`${habit.id}:${selectedDateKey}`} habit={habit} date={selectedDateKey} today={formatDateKey(today)}
                         update={change=>setHabits(current=>current.map(h=>h.id===habit.id?change(h):h))}
                         onDelete={!selectedDateIsPast ? ()=>deleteHabit(habit.id) : undefined}/>;
                     }
