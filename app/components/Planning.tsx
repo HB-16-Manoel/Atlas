@@ -13,6 +13,7 @@ import {
 import { HabitOptions, HabitSettings, AmountHabitRow } from "./HabitTrackingControls";
 import { defaultHabitRule, validHabitRule, habitScheduled, habitCompleted, ruleForDate, type HabitRule, type DrinkEntry } from "../lib/habitTracking";
 
+import { useLocalDay } from "../hooks/useLocalDay";
 import { flushSync } from "react-dom";
 
 import { getUpcomingEvents } from "../lib/upcomingEvents";
@@ -253,58 +254,7 @@ export default function Planning({
    * ============================================================
    */
 
-  const [
-    today,
-    setToday,
-  ] = useState(
-    startOfDay(new Date())
-  );
-
-  useEffect(() => {
-    let timeoutId: number;
-
-    const scheduleNextMidnight =
-      () => {
-        const now =
-          new Date();
-
-        const nextMidnight =
-          new Date(now);
-
-        nextMidnight.setHours(
-          24,
-          0,
-          0,
-          0
-        );
-
-        const delay =
-          nextMidnight.getTime() -
-          now.getTime();
-
-        timeoutId =
-          window.setTimeout(
-            () => {
-              setToday(
-                startOfDay(
-                  new Date()
-                )
-              );
-
-              scheduleNextMidnight();
-            },
-            delay
-          );
-      };
-
-    scheduleNextMidnight();
-
-    return () => {
-      window.clearTimeout(
-        timeoutId
-      );
-    };
-  }, []);
+  const today = useLocalDay() ?? startOfDay(new Date());
 
   /* ============================================================
    * PLANNING STATE
@@ -710,6 +660,19 @@ export default function Planning({
       }
     );
 
+  const lastTodayKey = useRef(formatDateKey(today));
+  const todayKey = formatDateKey(today);
+  useEffect(() => {
+    const previous = lastTodayKey.current;
+    lastTodayKey.current = todayKey;
+    if (previous === todayKey || formatDateKey(selectedDate) !== previous) return;
+    const next = new Date(todayKey + "T00:00:00");
+    // Follow Today only if the previous selection was Today.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSelectedDate(next);
+    setWeekStart(startOfWeek(next));
+  }, [selectedDate, todayKey]);
+
   const selectedDateKey =
     formatDateKey(
       selectedDate
@@ -854,7 +817,8 @@ export default function Planning({
           b.order
       );
 
-  const scheduledHabits = selectedHabits.filter(h=>habitScheduled(h, selectedDateKey));
+  const isFutureHabitDate = selectedDateKey > formatDateKey(today);
+  const scheduledHabits = isFutureHabitDate ? [] : selectedHabits.filter(h=>habitScheduled(h, selectedDateKey));
 
   const habitById =
     new Map(
@@ -1731,7 +1695,7 @@ export default function Planning({
       }
 
       const candidate = habits.find(h=>h.id===id);
-      if (!candidate || !habitScheduled(candidate, selectedDateKey) || ruleForDate(candidate, selectedDateKey).targetMl!==null) return;
+      if (selectedDateKey > formatDateKey(new Date()) || !candidate || !habitScheduled(candidate, selectedDateKey) || ruleForDate(candidate, selectedDateKey).targetMl!==null) return;
       setHabits(
         (
           current
@@ -6322,7 +6286,7 @@ export default function Planning({
               </div>
 
               <div className="flex items-center gap-2">
-                {selectedHabits.length >
+                {scheduledHabits.length >
                   0 &&
                   !habitReorderMode && (
                     <p
@@ -6439,7 +6403,7 @@ export default function Planning({
                       }}
                       className="cursor-pointer rounded-lg border border-white/10 px-3 py-2 text-sm text-white/60 transition-all duration-200 hover:border-[#5B7CFF]/30 hover:bg-[#5B7CFF]/5 hover:text-white"
                     >
-                      + Add habit
+                      {isFutureHabitDate ? "+ Schedule habit" : "+ Add habit"}
                     </button>
                   )}
               </div>
@@ -6496,6 +6460,7 @@ export default function Planning({
                     className="w-full rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-white outline-none placeholder:text-white/30 focus:border-[#5B7CFF]/50"
                   />
 
+                  {isFutureHabitDate && <p className="mt-2 text-xs text-white/55">Starts {formatDate(selectedDate)}</p>}
                   <HabitOptions value={habitOptions} onChange={setHabitOptions}/>
                   {habitOptionsError && <p role="alert" className="mt-2 text-sm text-red-300">{habitOptionsError}</p>}
 
@@ -6521,7 +6486,7 @@ export default function Planning({
                       }
                       className="cursor-pointer rounded-lg bg-[#5B7CFF] px-4 py-2 text-sm font-medium transition hover:opacity-90"
                     >
-                      Add
+                      {isFutureHabitDate ? "Schedule" : "Add"}
                     </button>
                   </div>
                 </div>
@@ -6572,7 +6537,7 @@ export default function Planning({
                     if (ruleForDate(habit, selectedDateKey).targetMl !== null && !habitReorderMode) {
                       return <AmountHabitRow key={`${habit.id}:${selectedDateKey}`} habit={habit} date={selectedDateKey} today={formatDateKey(today)}
                         update={change=>setHabits(current=>current.map(h=>h.id===habit.id?change(h):h))}
-                        onDelete={()=>deleteHabit(habit.id)}/>;
+                        onDelete={!selectedDateIsPast ? ()=>deleteHabit(habit.id) : undefined}/>;
                     }
 
                     return (
@@ -6786,7 +6751,7 @@ export default function Planning({
                                 )
                               }
 
-                              disabled={habitReorderMode || !habitScheduled(habit, selectedDateKey) || ruleForDate(habit, selectedDateKey).targetMl !== null}
+                              disabled={habitReorderMode || isFutureHabitDate || !habitScheduled(habit, selectedDateKey) || ruleForDate(habit, selectedDateKey).targetMl !== null}
 
                               aria-label={
                                 completed
@@ -7480,7 +7445,9 @@ export default function Planning({
             {/* REMAINING */}
 
             <div className="mt-5 rounded-xl border border-white/[0.07] bg-white/[0.025] px-4 py-2.5">
-              {selectedTasks.length ===
+              {isFutureHabitDate ? (
+                <p className="text-sm text-white/40">Completion tracking opens on this day.</p>
+              ) : selectedTasks.length ===
                 0 &&
               scheduledHabits.length ===
                 0 ? (

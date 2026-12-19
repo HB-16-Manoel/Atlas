@@ -10,7 +10,7 @@ const api = "http://127.0.0.1:3011";
 const otherId = "99999999-9999-4999-8999-999999999999";
 let activeUserId;
 const userId = "11111111-1111-4111-8111-111111111111";
-const today = new Date().toISOString().slice(0, 10);
+const today = new Intl.DateTimeFormat("sv-SE").format(new Date());
 const now = new Date().toISOString();
 const user = {
   id: userId,
@@ -244,9 +244,10 @@ try {
   await page.getByRole("button",{name:"+ Add habit",exact:true}).click();
   await page.getByPlaceholder("Add a daily habit").fill("Water test");
   await addHabitForm.getByText("More options",{exact:true}).click();
-  await addHabitForm.getByLabel("Track amount",{exact:true}).check();
+  await addHabitForm.getByRole("switch",{name:"Track amount"}).click();
   await addHabitForm.getByLabel("Daily target (mL)").fill("2600");
   await addHabitForm.getByRole("button",{name:"+ Save a quick amount"}).click();
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-create-audit.png",fullPage:true});
   await page.getByRole("button",{name:"Add",exact:true}).click();
   const water=page.getByRole("region",{name:"Water test amount tracking"});
   await water.getByRole("button",{expanded:false}).click();
@@ -255,7 +256,7 @@ try {
   await water.getByLabel("Amount (mL)",{exact:true}).fill("1000");
   await water.getByRole("button",{name:"Log amount",exact:true}).click();
   await water.getByText("2.2 / 2.6 L",{exact:true}).waitFor();
-  await water.getByText("Complete · target within reach",{exact:true}).waitFor();
+  await water.getByText("Complete",{exact:true}).waitFor();
   await water.getByRole("button",{name:"+250 mL",exact:true}).click();
   await water.getByRole("button",{name:"+250 mL",exact:true}).click();
   await water.getByText("Target reached",{exact:true}).waitFor();
@@ -266,7 +267,7 @@ try {
   await water.getByText("2.2 / 2.6 L",{exact:true}).waitFor();
   await water.getByRole("button",{name:"Remove 250 mL entry",exact:true}).first().click();
   await water.getByText("1.95 / 2.6 L",{exact:true}).waitFor();
-  assert.equal(await water.getByText("Complete · target within reach",{exact:true}).count(),0);
+  assert.equal(await water.getByText("Complete",{exact:true}).count(),0);
   await page.waitForTimeout(1200);
   const savedWater=tables.habits.find(h=>h.name==="Water test");
   assert.equal(savedWater.drink_entries.reduce((n,e)=>n+e.amountMl,0),1950);
@@ -319,7 +320,7 @@ try {
   await water.getByRole("button",{name:"Custom amount",exact:true}).click();
   await water.getByLabel("Amount (mL)",{exact:true}).fill("2200");
   await water.getByRole("button",{name:"Log amount",exact:true}).click();
-  await water.getByText("Complete · target within reach",{exact:true}).waitFor();
+  await water.getByText("Complete",{exact:true}).waitFor();
   await page.waitForTimeout(500);
   assert.equal(savedWater.drink_entries.filter(e=>e.date===priorKey).length,1);
   await page.getByRole("button",{name:"Progress",exact:true}).click();
@@ -336,6 +337,40 @@ try {
   console.log("PASS: past-date logging/removal, no past creation, Progress immediately recalculates both corrections");
 
 
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  await page.getByRole("button",{name:"Next week",exact:true}).filter({visible:true}).click();
+  await page.getByRole("button",{name:"+ Schedule habit",exact:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"+ Add habit",exact:true}).count(),0);
+  await water.getByRole("button",{expanded:false}).click();
+  assert.equal(await water.getByRole("button",{name:"+250 mL",exact:true}).count(),0);
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-future-audit.png",fullPage:true});
+  await page.reload();
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  await page.getByRole("button",{name:"+ Add habit",exact:true}).click();
+  await page.getByPlaceholder("Add a daily habit").fill("Rest-day amount");
+  await addHabitForm.getByText("More options",{exact:true}).click();
+  await addHabitForm.getByRole("switch",{name:"Track amount"}).click();
+  const weekday=new Date(today+"T12:00:00").toLocaleDateString("en-US",{weekday:"long"});
+  await addHabitForm.getByRole("button",{name:weekday,exact:true}).click();
+  await page.getByRole("button",{name:"Add",exact:true}).click();
+  const rest=page.getByRole("region",{name:"Rest-day amount amount tracking"});
+  await rest.getByText("Not scheduled",{exact:true}).waitFor();
+  await rest.getByRole("button",{expanded:false}).click();
+  assert.equal(await rest.getByRole("button",{name:"+250 mL",exact:true}).count(),0);
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-rest-audit.png",fullPage:true});
+  console.log("PASS: future and unscheduled dates cannot log amounts");
+  // Jump across local midnight and simulate returning to the tab.
+  await page.clock.setFixedTime(new Date(today+"T23:59:50"));
+  await page.reload();
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  await page.getByRole("heading",{name:"Today",exact:true}).waitFor();
+  const tomorrow=new Date(today+"T12:00:00"); tomorrow.setDate(tomorrow.getDate()+1);
+  await page.clock.setFixedTime(tomorrow);
+  await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await page.getByRole("heading",{name:"Today",exact:true}).waitFor();
+  const tomorrowLabel=tomorrow.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric",year:"numeric"});
+  await page.getByText(tomorrowLabel,{exact:true}).filter({visible:true}).waitFor();
+  console.log("PASS: Planning follows the local date on resume after midnight");
   await context.clearCookies();
   await page.goto(`${origin}/standby`);
   await page.getByRole("link",{name:"Sign in",exact:true}).click();

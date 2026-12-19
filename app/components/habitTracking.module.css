@@ -27,7 +27,7 @@
 .amountHabit { border:1px solid #ffffff1a; border-radius:16px; background:#ffffff08; color:#e7ebfa; min-width:0; }
 .row { display:flex; align-items:center; padding:8px 12px; gap:4px; }
 .open { display:flex; align-items:center; gap:14px; padding:6px 0; flex:1; min-width:0; text-align:left; cursor:pointer; }
-.open svg { width:32px; height:32px; flex-shrink:0; transform:rotate(-90deg); }
+.open > svg { width:32px; height:32px; flex-shrink:0; transform:rotate(-90deg); }
 .open circle { fill:none; stroke:#ffffff12; stroke-width:2.5; }.open circle+circle { stroke:#7894ff; stroke-linecap:round; }
 .name { flex:1; min-width:0; overflow-wrap:anywhere; font-size:14px; }.name small { display:block; font-size:11px; color:#9aa7c7; margin-top:3px; }
 .total { white-space:nowrap; font-size:13px; font-variant-numeric:tabular-nums; color:#b7c7ff; }
@@ -41,3 +41,28 @@
 
 .fields .toggle input { width:17px; height:17px; flex:0 0 17px; }
 .dialog .field { margin-top:12px; font-size:13px; }
+
+.options summary { display:flex; align-items:center; gap:7px; color:#b9c3dc; list-style:none; }
+.options summary::-webkit-details-marker { display:none; }
+.chevron { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.options[open] > summary .chevron,.open[aria-expanded=true] .logAction .chevron { transform:rotate(90deg); }
+.fields { gap:10px; padding:10px 0 0; }
+.toggle { width:100%; max-width:none; min-height:36px; cursor:pointer; font-weight:500; text-align:left; }
+.switchTrack { width:38px; height:22px; border-radius:20px; background:#383d50; position:relative; }
+.switchTrack::after { content:""; position:absolute; width:16px; height:16px; border-radius:50%; top:3px; left:3px; background:#f7f8ff; }
+.toggle[aria-checked=true] .switchTrack { background:#5b7cff; }
+.toggle[aria-checked=true] .switchTrack::after { transform:translateX(16px); }
+.days button { min-width:38px; color:#929bb4; padding:6px; }
+.days button[aria-pressed=true] { background:#30427d; border-color:#536ac0; color:#f0f3ff; }
+.days+p:empty,.name small:empty { display:none; }
+.quickEdit { display:grid; grid-template-columns:minmax(0,1fr) 85px auto 28px; }
+.fields .quickEdit input { width:100%; }
+.row { padding:7px 12px 7px 16px; }
+.open > svg { width:25px; height:25px; }
+.logAction { display:inline-flex; align-items:center; gap:5px; padding:5px 8px; border-radius:7px; background:#5b7cff15; color:#b7c7ff; font-size:12px; }
+.open:hover .logAction { background:#5b7cff2b; }
+.amountHabit[data-progress=complete] circle+circle { stroke:#9ab0ff; }
+.amountHabit[data-progress=target] circle+circle { stroke:#c4d2ff; }
+.logger { gap:9px; padding:10px 16px; }
+.entries li { padding:5px 0; }
+.dialog footer { position:sticky; bottom:-24px; padding:10px 0; background:#141824; }

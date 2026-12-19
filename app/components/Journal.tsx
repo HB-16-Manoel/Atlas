@@ -1,4 +1,5 @@
 "use client";
+import { useLocalDay } from "../hooks/useLocalDay";
 import { habitScheduled, habitCompleted as isHabitCompleted } from "../lib/habitTracking";
 
 
@@ -163,10 +164,7 @@ export default function Journal({
   entries,
   setEntries,
 }: JournalProps) {
-  const today =
-    startOfDay(
-      new Date()
-    );
+  const today = useLocalDay() ?? startOfDay(new Date());
 
   const todayKey =
     formatDateKey(
@@ -287,7 +285,7 @@ export default function Journal({
       (
         habit
       ) =>
-        habitScheduled(habit, selectedDate)
+        selectedDate <= todayKey && habitScheduled(habit, selectedDate)
     );
 
   const completedHabits =

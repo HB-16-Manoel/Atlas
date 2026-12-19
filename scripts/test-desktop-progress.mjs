@@ -10,7 +10,7 @@ const api = "http://127.0.0.1:3011";
 const otherId = "99999999-9999-4999-8999-999999999999";
 let activeUserId;
 const userId = "11111111-1111-4111-8111-111111111111";
-const today = new Date().toISOString().slice(0, 10);
+const today = new Intl.DateTimeFormat("sv-SE").format(new Date());
 const now = new Date().toISOString();
 const user = {
   id: userId,
@@ -819,7 +819,7 @@ try {
   await page.getByRole("button",{name:"+ Add habit",exact:true}).click();
   await page.getByPlaceholder("Add a daily habit").fill("Water test");
   await addHabitForm.getByText("More options",{exact:true}).click();
-  await addHabitForm.getByLabel("Track amount",{exact:true}).check();
+  await addHabitForm.getByRole("switch",{name:"Track amount"}).click();
   await addHabitForm.getByLabel("Daily target (mL)").fill("2600");
   await addHabitForm.getByRole("button",{name:"+ Save a quick amount"}).click();
   await page.getByRole("button",{name:"Add",exact:true}).click();
@@ -830,7 +830,7 @@ try {
   await water.getByLabel("Amount (mL)",{exact:true}).fill("1000");
   await water.getByRole("button",{name:"Log amount",exact:true}).click();
   await water.getByText("2.2 / 2.6 L",{exact:true}).waitFor();
-  await water.getByText("Complete · target within reach",{exact:true}).waitFor();
+  await water.getByText("Complete",{exact:true}).waitFor();
   await water.getByRole("button",{name:"+250 mL",exact:true}).click();
   await water.getByRole("button",{name:"+250 mL",exact:true}).click();
   await water.getByText("Target reached",{exact:true}).waitFor();
@@ -841,7 +841,7 @@ try {
   await water.getByText("2.2 / 2.6 L",{exact:true}).waitFor();
   await water.getByRole("button",{name:"Remove 250 mL entry",exact:true}).first().click();
   await water.getByText("1.95 / 2.6 L",{exact:true}).waitFor();
-  assert.equal(await water.getByText("Complete · target within reach",{exact:true}).count(),0);
+  assert.equal(await water.getByText("Complete",{exact:true}).count(),0);
   await page.waitForTimeout(1200);
   const savedWater=tables.habits.find(h=>h.name==="Water test");
   assert.equal(savedWater.drink_entries.reduce((n,e)=>n+e.amountMl,0),1950);
@@ -894,7 +894,7 @@ try {
   await water.getByRole("button",{name:"Custom amount",exact:true}).click();
   await water.getByLabel("Amount (mL)",{exact:true}).fill("2200");
   await water.getByRole("button",{name:"Log amount",exact:true}).click();
-  await water.getByText("Complete · target within reach",{exact:true}).waitFor();
+  await water.getByText("Complete",{exact:true}).waitFor();
   await page.waitForTimeout(500);
   assert.equal(savedWater.drink_entries.filter(e=>e.date===priorKey).length,1);
   await page.getByRole("button",{name:"Progress",exact:true}).click();

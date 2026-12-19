@@ -1,4 +1,5 @@
 "use client";
+import { useLocalDay } from "../hooks/useLocalDay";
 import { habitScheduled, habitCompleted as isHabitCompleted } from "../lib/habitTracking";
 
 
@@ -262,10 +263,7 @@ export default function Home({
   taskHistory,
   onNavigate,
 }: HomeProps) {
-  const today =
-    startOfDay(
-      new Date()
-    );
+  const today = useLocalDay() ?? startOfDay(new Date());
 
   const todayKey =
     formatDateKey(
