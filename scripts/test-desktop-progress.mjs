@@ -439,7 +439,7 @@ try {
   const chart=page.getByRole("region",{name:"Daily Score chart"});
   await chart.getByRole("button",{name:today+" · Daily Score 0/100"}).waitFor();
   assert.equal(await chart.getByRole("button",{name:/No plan/}).count(),6);
-  const browse=page.getByRole("button",{name:"Browse goals",exact:true});
+  const browse=page.getByRole("button",{name:/ · Browse goals$/});
   const chooser=page.getByRole("dialog",{name:"Goal browser"});
   await page.getByRole("button",{name:"Categories",exact:true}).click();
   const categoryName=chooser.getByLabel("Category name");
@@ -473,7 +473,7 @@ try {
     exact: true,
   });
   await milestoneCard.waitFor();
-  await milestoneCard.getByText("Uncategorized",{exact:true}).waitFor();
+  await milestoneCard.getByText("Uncategorized",{exact:true}).filter({visible:true}).waitFor();
   assert.equal(tables.goals[0].horizon,null);
   assert.equal(
     await milestoneCard
@@ -694,7 +694,7 @@ try {
   await calendar.getByRole("button",{name:yesterday+" · Checked",exact:true}).waitFor();
   await browse.tap();
   await chooser.getByText("Reading",{exact:true}).waitFor();
-  await chooser.getByText("Uncategorized",{exact:true}).waitFor();
+  await chooser.getByText("Uncategorized",{exact:true}).filter({visible:true}).waitFor();
   assert.match(await chooser.innerText(),/Long term/);
   if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/browser.png"});
   await chooser.getByLabel("Search goals").fill("books");

@@ -39,14 +39,17 @@ export default function GoalBrowser({snapshot, selected, choose, save}:{
       setSaving(false);
     }
   }
+  const selectedGoal = snapshot.goals.find(goal => goal.id === selected);
   const groups=[...snapshot.categories,{id:"",name:"Uncategorized"}];
   const matches=groups.map(group=>({...group,goals:snapshot.goals.filter(g=>
     (g.category_id ?? "")===group.id && (g.title+" "+group.name).toLowerCase().includes(search.trim().toLowerCase()))}))
     .filter(group=>group.goals.length);
-  return <>
-    <button className={css.browse} aria-haspopup="dialog" onClick={()=>{
+  const trigger = <button className={selectedGoal ? css.goalPicker : css.browse} aria-haspopup="dialog"
+      aria-label={selectedGoal ? selectedGoal.title + " · Browse goals" : undefined} onClick={()=>{
       filter(""); begin(); setManage(!snapshot.goals.length); dialog.current?.showModal();
-    }}>{snapshot.goals.length ? "Browse goals" : "Categories"} <span aria-hidden="true">⌄</span></button>
+    }}><span>{selectedGoal?.title ?? (snapshot.goals.length ? "Browse goals" : "Categories")}</span><span className={css.pickerChevron} aria-hidden="true"/></button>;
+  return <>
+    {selectedGoal ? <h3>{trigger}</h3> : trigger}
     <dialog className={css.browser} ref={dialog} aria-label="Goal browser"
       onCancel={e=>{if(saving)e.preventDefault()}} onClick={e=>{if(e.target===dialog.current&&!saving)dialog.current.close()}}>
       <div>

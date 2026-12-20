@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useSyncExternalStore } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Habit } from "./Planning";
 import { habitWindow } from "../lib/habitWindow";
 import css from "./progress.module.css";
@@ -17,16 +17,15 @@ export default function HabitCalendar({habits,today}:{habits:Habit[];today:strin
   const habit=habits.find(h=>h.cloudId===id) ?? habits[0];
   if(!habit) return null;
   return <section aria-label="Habit history" className={css.calendar}>
-    <div className={css.row}><h3 className={css.eyebrow}>Habit history</h3>
-      {habits.length>1 ? <select aria-label="Linked habit" value={habit.cloudId} onChange={e=>select(e.target.value)}>
+    <h3 className={css.eyebrow}>Habit history</h3>
+    <Grid key={habit.cloudId} habit={habit} today={today} picker={habits.length>1 ?
+      <select aria-label="Linked habit" value={habit.cloudId} onChange={e=>select(e.target.value)}>
         {habits.map(h=><option key={h.cloudId} value={h.cloudId}>{h.name}</option>)}
-      </select> : <strong>{habit.name}</strong>}
-    </div>
-    <Grid key={habit.cloudId} habit={habit} today={today}/>
+      </select> : <strong>{habit.name}</strong>}/>
   </section>;
 }
 
-function Grid({habit,today}:{habit:Habit;today:string}) {
+function Grid({habit,today,picker}:{habit:Habit;today:string;picker:ReactNode}) {
   const narrow=useSyncExternalStore(subscribe,()=>matchMedia(media).matches,()=>false);
   const [offset,move]=useState(0);
   const [selected,show]=useState<number|null>(null);
@@ -35,8 +34,12 @@ function Grid({habit,today}:{habit:Habit;today:string}) {
   const day=selected===null ? undefined : cells[selected];
   function browse(next:number) {move(next);focus(null);show(null)}
   const label=(date:string)=>new Date(date+"T12:00:00").toLocaleDateString("en-US",{month:"short"});
+  const shortDate=(date:string)=>new Date(date+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
   return <div className={css.history}>
     <div className={css.gridHead}>
+      <div className={css.historyIdentity}>{picker}
+        <small>{shortDate(cells[0].date < habit.createdAt ? habit.createdAt : cells[0].date)} – {shortDate(cells.at(-1)!.date)}</small>
+      </div>
       <span>Current habit streak <b>{streak} {streak===1?"day":"days"}</b> · Best habit streak <b>{best} {best===1?"day":"days"}</b></span>
       {(older||back>0) && <div>
         <span className="mr-2 text-xs">{cells[0].date.slice(0,4)}{cells[0].date.slice(0,4)!==cells.at(-1)?.date.slice(0,4) && " – "+cells.at(-1)?.date.slice(0,4)}</span>
@@ -65,6 +68,10 @@ function Grid({habit,today}:{habit:Habit;today:string}) {
           }}/>)}
       </div>
       {day && <output className={css.tooltip}>{day.date} · {day.state}</output>}
+    </div>
+    <div className={css.historyLegend}>
+      {["Checked","Not checked","Not scheduled","Before start"].map(state=>
+        <span key={state}><i data-state={state} aria-hidden="true"/>{state}</span>)}
     </div>
   </div>;
 }

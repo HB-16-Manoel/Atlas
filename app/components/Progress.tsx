@@ -18,7 +18,7 @@ function ScoreChart({days}: {days: Day[]}) {
     <div className={css.row}>
       <div>
         <h2 className={css.eyebrow}>Overall Progress</h2>
-        <div className={css.score}><strong>{today ?? "—"}</strong><span>Today</span></div>
+        <div className={css.score}><strong>{today ?? "—"}</strong><span>Today’s score</span></div>
       </div>
       <div className={css.filters}>{(Object.keys(periods) as Period[]).map(name=>
         <button key={name} aria-pressed={name===period} onClick={()=>{choose(name);select(null);}}>{name}</button>)}</div>
@@ -57,7 +57,7 @@ function CompletionBar({name,done,total}:{name:string;done:number;total:number})
   const percent = total ? Math.round(100*done/total) : null;
   return <div className={css.metric}>
     <div className={css.row}>
-      <div><h3>{name}</h3><p>{done} of {total} {name==="Tasks"?"completed":"check-ins"}</p></div>
+      <div><h3>{name}</h3><p>{done} of {total} {name==="Tasks"?"completed":"scheduled check-ins completed"}</p></div>
       <strong>{percent===null ? "—" : percent+"%"}</strong>
     </div>
     <div className={css.track} role="progressbar" aria-label={name} aria-valuenow={percent ?? 0}
@@ -90,8 +90,7 @@ export default function Progress({tasks,habits,toggleTask,toggleHabit}:{
     <div className={css.columns}>
       <Goals tasks={tasks} habits={habits} today={key} toggleTask={toggleTask} toggleHabit={toggleHabit}/>
       <section className={css.card} aria-label="Weekly completion">
-        <h2 className={css.eyebrow}>Completion</h2>
-        <h3 className={css.week}>This week</h3>
+        <div className={css.goalHeader}><h2 className={css.eyebrow}>Completion</h2><span className={css.week}>This week</span></div>
         <CompletionBar name="Tasks" done={sum("done")} total={sum("scheduled")}/>
         <CompletionBar name="Habits" done={sum("logged")} total={sum("active")}/>
         <dl className={css.streaks}>

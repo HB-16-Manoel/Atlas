@@ -95,10 +95,15 @@ function AccountGoals({
   const activeTasks = tasks.filter((task) => task.cloudId);
   const activeHabits = habits.filter((habit) => habit.cloudId);
 
+  const browser = userId && !loading && !error && <GoalBrowser snapshot={snapshot} selected={current?.id} choose={select}
+    save={async (name,category)=>{
+      await changeCategory(client,userId,name,category);
+      await refresh();
+    }}/>;
   return (
     <>
     <div className={`${css.card} ${css.goalCard} min-w-0 space-y-3`}>
-      <div className="flex items-center gap-3">
+      <div className={css.goalHeader}>
         <h2 className={css.eyebrow}>Goals</h2>
         <div className="flex gap-2 md:items-center">
           {userId && (
@@ -113,11 +118,7 @@ function AccountGoals({
           )}
         </div>
       </div>
-        {userId && !loading && !error && <GoalBrowser snapshot={snapshot} selected={current?.id} choose={select}
-          save={async (name,category)=>{
-            await changeCategory(client,userId,name,category);
-            await refresh();
-          }}/>}
+      {!current && browser}
       {loading ? (
         <p role="status" className="py-6 text-sm text-white/50">
           Loading goals…
@@ -172,10 +173,20 @@ function AccountGoals({
                     <input type="checkbox" checked={t.completed} onChange={()=>toggleTask(t.id)}/>
                     <span>{t.text}<small>Task · Today</small></span>
               </label>),
-              ...routines.map(h=><label key={h.cloudId}>
-                    <input type="checkbox" disabled={!habitScheduled(h,today) || ruleForDate(h,today).targetMl!==null} checked={isHabitCompleted(h,today)} onChange={()=>toggleHabit(h.id,today)}/>
-                    <span>{h.name}<small>{!habitScheduled(h,today)?"Habit · Not scheduled":ruleForDate(h,today).targetMl!==null?`${formatAmount(amountOnDate(h,today))} / ${formatAmount(ruleForDate(h,today).targetMl!)} · Log in Planning`:"Habit · Today"}</small></span>
-              </label>),
+              ...routines.map(h=>{
+                const scheduled = habitScheduled(h,today);
+                const target = ruleForDate(h,today).targetMl;
+                if (!scheduled || target!==null) {
+                  return <div key={h.cloudId} className={css.activityStatus}>
+                    <span>{h.name}</span>
+                    <small>{!scheduled ? "Not scheduled today" : `${formatAmount(amountOnDate(h,today))} / ${formatAmount(target!)} · Log in Planning`}</small>
+                  </div>;
+                }
+                return <label key={h.cloudId}>
+                  <input type="checkbox" checked={isHabitCompleted(h,today)} onChange={()=>toggleHabit(h.id,today)}/>
+                  <span>{h.name}<small>Habit · Today</small></span>
+                </label>;
+              }),
             ];
             const next = milestones.find(m=>!m.completed_at);
             return (
@@ -187,9 +198,7 @@ function AccountGoals({
                 <div>
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0">
-                    <h3 className="break-words text-xl font-semibold">
-                      {goal.title}
-                    </h3>
+                    {browser ?? <h3>{goal.title}</h3>}
                     <p className="mt-1 text-xs text-white/40 md:text-white/55">
                       {snapshot.categories.find(c=>c.id===goal.category_id)?.name ?? "Uncategorized"}
                       {goal.horizon && " · "+horizons[goal.horizon]}
@@ -202,23 +211,25 @@ function AccountGoals({
                     {goal.status[0].toUpperCase() + goal.status.slice(1)}
                   </span>
                 </div>
-                <div className="mt-4 flex items-center justify-between gap-3 text-xs text-white/55 md:text-white/70">
-                  <span>{emptyMilestones ? <button className={css.browse} onClick={e=>{const d=e.currentTarget.closest("article")?.querySelector("details.group");if(d instanceof HTMLDetailsElement){d.open=true;d.querySelector<HTMLInputElement>('input[placeholder="Add a milestone"]')?.focus()}}}>Add first milestone</button> : progress.label}</span>
-                  <span className={css.percent}>{progress.percent}%</span>
-                </div>
-                <div
-                  role="progressbar"
-                  aria-label={`${goal.title} progress`}
-                  aria-valuenow={progress.percent}
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"
-                >
-                  <div
-                    className="h-full rounded-full bg-[#5B7CFF]"
-                    style={{ width: `${progress.percent}%` }}
-                  />
-                </div>
+                {emptyMilestones ? <div className={css.goalSetup}>
+                  <span>No milestones yet</span>
+                  <button type="button" className={css.browse} onClick={event=>{
+                    const details=event.currentTarget.closest("article")?.querySelector("details.group");
+                    if (details instanceof HTMLDetailsElement) {
+                      details.open=true;
+                      details.querySelector<HTMLInputElement>('input[placeholder="Add a milestone"]')?.focus();
+                    }
+                  }}>Add first milestone</button>
+                </div> : <>
+                  <div className={css.goalProgress}>
+                    <span>{progress.label}</span>
+                    <strong className={css.percent}>{progress.percent}%</strong>
+                  </div>
+                  <div className={css.track} role="progressbar" aria-label={`${goal.title} progress`}
+                    aria-valuenow={progress.percent} aria-valuemin={0} aria-valuemax={100}>
+                    <div style={{width:progress.percent+"%"}}/>
+                  </div>
+                </>}
                 {goal.kind === "measurable" && (
                   <MeasurableUpdate
                     key={`${goal.id}:${goal.revision}`}
@@ -246,7 +257,7 @@ function AccountGoals({
                   />
                 )}
                 {goal.kind==="milestone" && !emptyMilestones && goal.status!=="completed" && <p className="mt-3 text-sm text-white/70">
-                  {next ? "Next milestone · "+next.title : "All milestones complete."}
+                  {next ? "Next step · "+next.title : "All milestones complete."}
                 </p>}
                 </div>
                 {items.length>0 && <div className={css.pair}>
@@ -261,7 +272,6 @@ function AccountGoals({
                   </div>
 
                 </div>}
-                {!routines.length && <p className="mt-3 text-xs text-white/50">No linked habit</p>}
                 <details className="group mt-4 border-t border-white/[0.07] pt-3">
                   <summary className="w-fit cursor-pointer rounded-md py-2 text-sm text-white/55 hover:text-white/80 focus-visible:outline-2 focus-visible:outline-[#7892FF] md:inline-flex md:min-h-9 md:items-center md:gap-2 md:rounded-lg md:border md:border-white/[0.08] md:bg-white/[0.035] md:px-3 md:text-white/70 md:transition-colors md:hover:border-white/[0.16] md:hover:bg-white/[0.07] md:hover:text-white/95 md:group-open:border-[#7892FF]/25 md:group-open:text-white/90 md:[&::-webkit-details-marker]:hidden">
                     Details{" "}

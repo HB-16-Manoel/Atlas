@@ -107,7 +107,7 @@ export function insight(days: Day[]) {
     if (Math.abs(tasks - habits) >= 15) {
       return {
         title: tasks > habits ? "Task completion is ahead of habits." : "Habit completion is ahead of tasks.",
-        body: `You completed ${tasks}% of scheduled tasks and checked off ${habits}% of planned habits.`,
+        body: `You completed ${sum("done")} of ${sum("scheduled")} scheduled tasks and ${sum("logged")} of ${sum("active")} planned habit check-ins in the last 7 days.`,
       };
     }
   }
