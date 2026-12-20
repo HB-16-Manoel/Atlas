@@ -87,9 +87,8 @@ export function HabitDeleteButton({name, onClick}: {name: string; onClick?: () =
   </button>;
 }
 
-export function AmountHabitRow({habit,date,today,update,onDelete,alignPlanning=false}:{habit:Habit;date:string;today:string;update:Update;onDelete?:()=>void;alignPlanning?:boolean}) {
+export function AmountHabitRow({habit,date,today,update,onRequestDelete,alignPlanning=false}:{habit:Habit;date:string;today:string;update:Update;onRequestDelete?:()=>void;alignPlanning?:boolean}) {
   const [open,setOpen]=useState(false),[custom,setCustom]=useState(false),[amount,setAmount]=useState(""),[edit,setEdit]=useState<string|null>(null),[error,setError]=useState("");
-  const [confirm,setConfirm]=useState(false);
   const [nameDraft,setNameDraft]=useState<string|null>(null);
   const renameCancelled=useRef(false);
   function finishRename() {
@@ -136,13 +135,12 @@ export function AmountHabitRow({habit,date,today,update,onDelete,alignPlanning=f
       </div>}
       <span className={css.total} aria-live="polite">{target>=1000?`${Number((total/1000).toFixed(3))} / ${Number((target/1000).toFixed(3))} L`:`${total} / ${target} mL`}</span>
       <button type="button" className={css.logAction} aria-expanded={open} aria-controls={id} onClick={()=>{
-        if (open) {setEdit(null);setCustom(false);setAmount("");setError("");setConfirm(false);}
+        if (open) {setEdit(null);setCustom(false);setAmount("");setError("");}
         setOpen(!open);
       }}>{canLog ? "Log" : "Details"}<Chevron/></button>
       <HabitSettings habit={habit} today={today} update={update}/>
       <span className={css.statusDot} aria-hidden="true" data-complete={complete}/>
-      {(alignPlanning || onDelete) && <HabitDeleteButton name={habit.name}
-        onClick={onDelete ? () => {setOpen(true);setConfirm(true)} : undefined}/> }
+      {(alignPlanning || onRequestDelete) && <HabitDeleteButton name={habit.name} onClick={onRequestDelete}/>}
     </div>
     {open && <div id={id} className={css.logger}>
       {canLog && <p>Counts as complete at {formatAmount(completionThreshold(target))}</p>}
@@ -162,7 +160,6 @@ export function AmountHabitRow({habit,date,today,update,onDelete,alignPlanning=f
         <div><button disabled={!canLog} aria-label={"Edit "+formatAmount(entry.amountMl)+" entry"} onClick={()=>{setEdit(entry.id);setAmount(String(entry.amountMl));setCustom(true)}}>Edit</button>
         <button aria-label={"Remove "+formatAmount(entry.amountMl)+" entry"} onClick={()=>{update(h=>({...h,drinks:(h.drinks??[]).filter(d=>d.id!==entry.id)}));if(edit===entry.id){setEdit(null);setCustom(false)}}}>Remove</button></div>
       </li>)}</ul>}
-      {onDelete && <div className={css.delete}>{confirm?<><span>Delete this habit and its history?</span><button onClick={()=>setConfirm(false)}>Cancel</button><button onClick={onDelete}>Delete habit</button></>:<button onClick={()=>setConfirm(true)}>Delete habit</button>}</div>}
     </div>}
   </section>;
 }

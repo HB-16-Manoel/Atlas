@@ -385,6 +385,40 @@ try {
     assert.equal(await remove.evaluate(button=>getComputedStyle(button).opacity),"1");
   }
   console.log("PASS: Monday-first desktop calendar and shared habit delete affordances");
+  // Both habit types use the same confirmation, and cancel leaves data intact.
+  for (const [name,kind] of [["Read a page","standard"],["Rest-day amount","hydration"]]) {
+    const saved=tables.habits.find(h=>h.name===name);
+    assert.ok(saved && !saved.deleted_at);
+    const remove=page.getByRole("button",{name:"Delete "+name,exact:true});
+    const prompt=page.getByText("Delete this habit?",{exact:true}).locator("../..");
+    if (kind==="hydration") {
+      const row=page.getByRole("region",{name:name+" amount tracking"});
+      const disclosure=row.getByRole("button",{name:"Details",exact:true});
+      await disclosure.click();
+      assert.equal(await disclosure.getAttribute("aria-expanded"),"false");
+    }
+    await remove.click();
+    await prompt.getByText("Its saved history will be removed.").waitFor();
+    if (kind==="hydration") assert.equal(await page.getByText("No check-in scheduled.",{exact:true}).count(),0);
+    if(process.env.ATLAS_TEST_SCREENSHOTS) await prompt.locator("..").screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+`/habit-delete-${kind}.png`});
+    await prompt.getByRole("button",{name:"Cancel",exact:true}).click();
+    await remove.waitFor();
+    assert.equal(saved.deleted_at,null);
+    if (kind==="hydration") {
+      const restored=page.getByRole("region",{name:name+" amount tracking"});
+      assert.equal(await restored.getByRole("button",{name:"Details",exact:true}).getAttribute("aria-expanded"),"false");
+    }
+    await remove.click();
+    await prompt.getByRole("button",{name:"Delete",exact:true}).click();
+    await page.waitForFunction(name=>!document.body.innerText.includes(name),name);
+    for(let i=0;i<30 && !saved.deleted_at;i++) await pause(100);
+    assert.ok(saved.deleted_at,"confirmed deletion persisted");
+  }
+  await page.reload();
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  await page.getByText("Existing habit",{exact:true}).filter({visible:true}).waitFor();
+  assert.equal(await page.getByRole("button",{name:/^Delete (Read a page|Rest-day amount)$/}).count(),0);
+  console.log("PASS: matching confirmations, cancel, delete and reload for standard and hydration habits");
   // Jump across local midnight and simulate returning to the tab.
   await page.clock.setFixedTime(new Date(today+"T23:59:50"));
   await page.reload();

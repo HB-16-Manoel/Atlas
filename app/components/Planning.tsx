@@ -6512,10 +6512,10 @@ export default function Planning({
                           habit.id
                       );
 
-                    if (ruleForDate(habit, selectedDateKey).targetMl !== null && !habitReorderMode) {
+                    if (ruleForDate(habit, selectedDateKey).targetMl !== null && !habitReorderMode && !confirmingDelete) {
                       return <AmountHabitRow alignPlanning key={`${habit.id}:${selectedDateKey}`} habit={habit} date={selectedDateKey} today={formatDateKey(today)}
                         update={change=>setHabits(current=>current.map(h=>h.id===habit.id?change(h):h))}
-                        onDelete={!selectedDateIsPast ? ()=>deleteHabit(habit.id) : undefined}/>;
+                        onRequestDelete={!selectedDateIsPast ? ()=>askToDeleteHabit(habit.id) : undefined}/>;
                     }
 
                     return (
