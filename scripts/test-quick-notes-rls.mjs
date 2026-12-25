@@ -1,0 +1,34 @@
+import assert from "node:assert/strict";
+import {createRequire} from "node:module";
+import {resolve} from "node:path";
+import {readFileSync} from "node:fs";
+const {PGlite}=createRequire(resolve(process.argv[2],"package.json"))("@electric-sql/pglite");
+const db=new PGlite();
+const a="00000000-0000-4000-8000-000000000001", b="00000000-0000-4000-8000-000000000002";
+const foundation=readFileSync("supabase/migrations/202609130001_cloud_foundation.sql","utf8");
+const note=readFileSync("supabase/migrations/20261225221251_quick_notes.sql","utf8");
+await db.exec(`create role authenticated; create role anon; create schema auth;
+create table auth.users(id uuid primary key); insert into auth.users values ('${a}'), ('${b}');
+grant usage on schema auth to authenticated;
+create function auth.uid() returns uuid language sql stable as $$ select current_setting('app.uid')::uuid $$;
+${foundation.slice(foundation.indexOf("create or replace function"), foundation.indexOf("create table public.profiles"))}
+${note}
+set role authenticated; set app.uid='${a}';
+insert into quick_notes(id,user_id,body) values ('${a}','${a}','First draft');
+update quick_notes set body='Second draft' where revision=1;`);
+const rows=async text=>(await db.query(text)).rows;
+assert.deepEqual(await rows("select body,revision from quick_notes"),[{body:"Second draft",revision:2}]);
+assert.deepEqual(await rows("update quick_notes set body='Stale' where revision=1 returning id"),[]);
+await db.exec(`set app.uid='${b}'`);
+assert.deepEqual(await rows("select * from quick_notes"),[]);
+assert.deepEqual(await rows("update quick_notes set body='Denied' returning id"),[]);
+assert.deepEqual(await rows("delete from quick_notes returning id"),[]);
+await assert.rejects(db.exec(`insert into quick_notes(user_id,body) values ('${a}','Denied')`),/row-level security/);
+await db.exec(`set app.uid='${a}'`);
+await assert.rejects(db.exec(`update quick_notes set user_id='${b}'`),/permission denied/);
+await assert.rejects(db.exec("update quick_notes set body=repeat('a',4001)"),/check constraint/);
+assert.equal((await rows("delete from quick_notes returning id")).length,1);
+await db.exec("reset role; set role anon");
+await assert.rejects(db.exec("select * from quick_notes"),/permission denied/);
+await db.close();
+console.log("PASS: owner-only notes CRUD, stale revisions, field permissions, input bounds and anonymous denial");

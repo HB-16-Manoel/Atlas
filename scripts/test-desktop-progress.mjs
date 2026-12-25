@@ -42,6 +42,7 @@ const tables = {
       completed_at: null,
       revision: 1,
       created_at: now,
+      updated_at: new Date().toISOString(),
       deleted_at: null,
     },
   ],
@@ -54,6 +55,7 @@ const tables = {
       position: 0,
       revision: 1,
       created_at: now,
+      updated_at: new Date().toISOString(),
       deleted_at: null,
     },
   ],
@@ -61,6 +63,7 @@ const tables = {
   events: [],
   journal_entries: [],
   task_activity: [],
+  quick_notes: [],
   goals: [],
   goal_categories: [],
   goal_milestones: [],
@@ -124,7 +127,7 @@ const server = createServer(async (req, res) => {
     return;
   }
   let rows = tables[name].filter((row) => matches(row, url.searchParams));
-  if(name==="habit_completions" && req.method==="GET"){
+  if((name==="habit_completions" || name==="quick_notes") && req.method==="GET"){
     const offset=Number(url.searchParams.get("offset") ?? 0);
     const total=rows.length;
     rows=rows.slice(offset,offset+Number(url.searchParams.get("limit") ?? 1000));
@@ -134,6 +137,7 @@ const server = createServer(async (req, res) => {
   if (req.method === "POST") {
     rows = (Array.isArray(input) ? input : [input]).map((row) => ({
       created_at: now,
+      updated_at: new Date().toISOString(),
       revision: 1,
       deleted_at: null,
       completed_at: null,
@@ -142,7 +146,7 @@ const server = createServer(async (req, res) => {
     tables[name].push(...rows);
   } else if (req.method === "PATCH") {
     for (const row of rows)
-      Object.assign(row, input, { revision: row.revision + 1 });
+      Object.assign(row, input, { revision: row.revision + 1, updated_at: new Date().toISOString() });
   } else if (req.method === "DELETE") {
     if(name==="goal_categories") for(const goal of tables.goals) {
       if(rows.some(c=>goal.category_id===c.id)) {goal.category_id=null;goal.revision++}
@@ -233,6 +237,60 @@ try {
   console.log(
     "PASS: email/password login and authenticated data initialization",
   );
+  // Quick Notes use their own cloud table and retain edits through reload.
+  await page.emulateMedia({reducedMotion:"no-preference"});
+  const quick=page.getByRole("region",{name:"Quick Notes",exact:true});
+  await quick.getByText("Nothing saved yet.",{exact:true}).filter({visible:true}).waitFor();
+  await quick.getByRole("button",{name:"New quick note",exact:true}).click();
+  const notesDialog=page.getByRole("dialog",{name:"Quick Notes",exact:true});
+  const noteText=notesDialog.getByRole("textbox",{name:"Note text",exact:true});
+  await notesDialog.waitFor();
+  await noteText.fill("Ask coach about Saturday");
+  for(let i=0;i<30 && !tables.quick_notes.length;i++) await pause(100);
+  assert.equal(tables.quick_notes[0]?.body,"Ask coach about Saturday");
+  await notesDialog.getByRole("button",{name:"Add note",exact:true}).click();
+  await noteText.fill("Book to bring tomorrow");
+  for(let i=0;i<30 && tables.quick_notes.length!==2;i++) await pause(100);
+  assert.equal(tables.quick_notes.length,2);
+  await notesDialog.getByRole("button",{name:"Ask coach about Saturday",exact:true}).click();
+  failSave=true;
+  await noteText.fill("Ask coach about Sunday");
+  await notesDialog.getByRole("alert").getByText(/Could not sync/).waitFor();
+  await notesDialog.getByRole("button",{name:"Retry",exact:true}).click();
+  for(let i=0;i<30 && tables.quick_notes[0]?.body!=="Ask coach about Sunday";i++) await pause(100);
+  assert.equal(tables.quick_notes[0].body,"Ask coach about Sunday");
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/quick-notes-overlay.png"});
+  await notesDialog.getByRole("button",{name:"Close quick notes"}).click();
+  // The dialog stays open briefly while the reverse motion runs.
+  assert(await notesDialog.isVisible());
+  await notesDialog.waitFor({state:"hidden"});
+  await quick.getByRole("button",{name:"Ask coach about Sunday",exact:true}).waitFor();
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/quick-notes-home.png"});
+  await page.reload();
+  await quick.getByRole("button",{name:"Ask coach about Sunday",exact:true}).waitFor();
+  assert.equal(await quick.locator('[aria-haspopup="dialog"]').last().innerText(),"Book to bring tomorrow");
+  const second=await context.newPage();
+  await second.goto(origin);
+  const remoteQuick=second.getByRole("region",{name:"Quick Notes",exact:true});
+  await remoteQuick.getByRole("button",{name:"Ask coach about Sunday",exact:true}).waitFor();
+  await quick.getByRole("button",{name:"Book to bring tomorrow",exact:true}).click();
+  await notesDialog.getByRole("button",{name:"Delete note",exact:true}).click();
+  await notesDialog.getByRole("button",{name:"Cancel",exact:true}).click();
+  assert.equal(tables.quick_notes.length,2);
+  await notesDialog.getByRole("button",{name:"Delete note",exact:true}).click();
+  await notesDialog.getByRole("button",{name:"Delete",exact:true}).click();
+  for(let i=0;i<30 && tables.quick_notes.length!==1;i++) await pause(100);
+  assert.equal(tables.quick_notes.length,1);
+  await second.bringToFront();
+  await second.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await remoteQuick.getByRole("button",{name:"Book to bring tomorrow",exact:true}).waitFor({state:"hidden"});
+  await second.close();
+  await page.bringToFront();
+  await page.keyboard.press("Escape");
+  await notesDialog.waitFor({state:"hidden"});
+  await page.emulateMedia({reducedMotion:"reduce"});
+  assert(requests.filter(r=>r.table==="quick_notes" && r.method==="PATCH").every(r=>r.params.revision && r.params.user_id));
+  console.log("PASS: notes create, edit, recent order, retry, reload, delete, two-tab sync and reverse animation");
   const badge = page.getByRole("button",{name:/^Atlas (v|Early V2)/});
   const versions = page.getByRole("dialog",{name:"Atlas versions"});
   await badge.click();
@@ -987,6 +1045,10 @@ try {
   await page.getByRole("button",{name:"Progress",exact:true}).click();
   await page.getByText(/No goals yet/).filter({visible:true}).first().waitFor();
   assert.equal(await page.getByText("Read books",{exact:true}).count(),0);
+  await page.getByRole("button",{name:"Home",exact:true}).click();
+  await page.getByRole("region",{name:"Quick Notes",exact:true}).getByText("Nothing saved yet.",{exact:true}).filter({visible:true}).waitFor();
+  assert.equal(tables.quick_notes.length,1,"first account still has its saved note");
+
   await page.getByRole("button",{name:"Planning",exact:true}).click();
   assert.equal(await page.getByRole("region",{name:"Water test amount tracking"}).count(),0);
   await page.goto(`${origin}/standby`);

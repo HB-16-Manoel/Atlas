@@ -1,4 +1,5 @@
 "use client";
+import QuickNotes from "./QuickNotes";
 import { useLocalDay } from "../hooks/useLocalDay";
 import { habitScheduled, habitCompleted as isHabitCompleted } from "../lib/habitTracking";
 
@@ -410,64 +411,6 @@ export default function Home({
   }
 
   /* ============================================================
-   * FOCUS
-   * ============================================================
-   */
-
-  const focusTask =
-    unfinishedTasks[0] ??
-    null;
-
-  const focusHabit =
-    unfinishedHabits[0] ??
-    null;
-
-  let focusTitle =
-    "Nothing urgent";
-
-  let focusBody =
-    "Your plan is clear right now.";
-
-  let focusType =
-    "Open day";
-
-  if (
-    focusTask
-  ) {
-    focusTitle =
-      focusTask.text;
-
-    focusBody =
-      "This is your first unfinished task for today.";
-
-    focusType =
-      "Task";
-  } else if (
-    focusHabit
-  ) {
-    focusTitle =
-      focusHabit.name;
-
-    focusBody =
-      "Your tasks are clear. This is the next unfinished habit.";
-
-    focusType =
-      "Habit";
-  } else if (
-    plannedCount >
-    0
-  ) {
-    focusTitle =
-      "Today is complete";
-
-    focusBody =
-      "Everything Atlas recorded for today is finished.";
-
-    focusType =
-      "Complete";
-  }
-
-  /* ============================================================
    * CONSISTENCY
    * ============================================================
    */
@@ -721,31 +664,7 @@ export default function Home({
           </div>
         </section>
 
-        {/* ====================================================
-         * FOCUS
-         * ==================================================== */}
-
-        <section className="order-2 flex h-full min-w-0 flex-col rounded-2xl border border-white/[0.08] bg-white/[0.025] p-4 xl:col-span-5 xl:col-start-1 xl:row-start-2 xl:p-5">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-[11px] font-medium uppercase tracking-[0.15em] text-white/30 md:text-xs">
-              Focus
-            </p>
-
-            <span className="shrink-0 rounded-md border border-white/[0.06] bg-white/[0.02] px-2.5 py-1 text-[9px] font-medium uppercase tracking-[0.08em] text-white/25">
-              {focusType}
-            </span>
-          </div>
-
-          <div className="flex flex-1 flex-col justify-center pb-1 pt-3 xl:py-4">
-            <h3 className="break-words text-xl font-semibold leading-tight tracking-[-0.025em] text-white/85 sm:text-2xl">
-              {focusTitle}
-            </h3>
-
-            <p className="mt-1.5 text-sm leading-5 text-white/40 xl:mt-2">
-              {focusBody}
-            </p>
-          </div>
-        </section>
+        <QuickNotes />
 
         {/* ====================================================
          * TODAY
