@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, type ReactNode } from "react";
 import type { Habit } from "./Planning";
-import { amountOnDate, completionThreshold, editHabitRule, formatAmount, habitCompleted, habitScheduled, ruleForDate, validHabitRule, type HabitRule } from "../lib/habitTracking";
+import { amountOnDate, completionThreshold, editHabitRule, formatAmount, habitCompleted, habitScheduled, latestHabitRule, ruleForDate, validHabitRule, type HabitRule } from "../lib/habitTracking";
 import { mondayFirstWeekdays } from "../lib/calendarWeek";
 import css from "./habitTracking.module.css";
 
@@ -57,17 +57,17 @@ export function HabitOptions({value,onChange,expanded=false,actions}:{
 
 export function HabitSettings({habit,today,update}:{habit:Habit;today:string;update:Update}) {
   const dialog=useRef<HTMLDialogElement>(null);
-  const [rule,setRule]=useState(()=>ruleForDate(habit,today));
+  const [rule,setRule]=useState(()=>latestHabitRule(habit,today));
   const [name,setName]=useState(habit.name);
   const [error,setError]=useState("");
   return <>
     <button type="button" className={css.settings} aria-label={"Options for "+habit.name} title="Habit options"
-      onPointerDown={e=>e.stopPropagation()} onClick={()=>{setName(habit.name);setRule(habit.trackingRules?.at(-1)??ruleForDate(habit,today));setError("");dialog.current?.showModal()}}>···</button>
+      onPointerDown={e=>e.stopPropagation()} onClick={()=>{setName(habit.name);setRule(latestHabitRule(habit,today));setError("");dialog.current?.showModal()}}>···</button>
     <dialog ref={dialog} className={css.dialog} onPointerDown={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}>
       <form onSubmit={e=>{e.preventDefault();if(!name.trim() || !validHabitRule(rule)){setError("Choose at least one day and positive whole mL amounts. Target must be 100–100,000 mL.");return;}
         update(h=>({...h,name:name.trim(),trackingRules:editHabitRule(h,rule,today)}));dialog.current?.close();}}>
         <header><h2>{habit.name}</h2><button type="button" aria-label="Close habit options" onClick={()=>dialog.current?.close()}>×</button></header>
-        <p>Target and repeat-day changes apply tomorrow, or from the habit’s start date if later. Past results stay unchanged.</p>
+        <p>Target and repeat-day changes apply tomorrow, or from the habit’s start date if later. Saved amounts are available immediately.</p>
         <label className={css.field}>Name<input aria-label="Habit name" value={name} maxLength={200} onChange={e=>setName(e.target.value)}/></label>
         <HabitOptions value={rule} onChange={setRule} expanded/>
         {error && <p role="alert">{error}</p>}
@@ -99,6 +99,7 @@ export function AmountHabitRow({habit,date,today,update,onRequestDelete,alignPla
   const rule=ruleForDate(habit,date),target=rule.targetMl??0,total=amountOnDate(habit,date),scheduled=habitScheduled(habit,date);
   const complete=habitCompleted(habit,date),entries=(habit.drinks??[]).filter(e=>e.date===date);
   const canLog=scheduled&&date<=today;
+  const quickAmounts=latestHabitRule(habit,today).quickAmounts;
   const id=useId();
   const log=(n:number, entryId?:string)=>{
     if(!canLog)return;
@@ -126,8 +127,8 @@ export function AmountHabitRow({habit,date,today,update,onRequestDelete,alignPla
           }}/>}
         <small>{!scheduled?"Not scheduled":date>today?"Upcoming":total>=target?"Target reached":complete?"Complete":""}</small>
       </div>
-      {!open && canLog && rule.quickAmounts.length > 0 && <div className={css.shortcuts}>
-        {rule.quickAmounts.map((quick,index)=><button type="button" key={index}
+      {!open && canLog && quickAmounts.length > 0 && <div className={css.shortcuts}>
+        {quickAmounts.map((quick,index)=><button type="button" key={index}
           aria-label={`Log ${formatAmount(quick.amountMl)}${quick.label.trim() ? " · "+quick.label.trim() : ""}`}
           title={`Add ${formatAmount(quick.amountMl)}`} onClick={()=>log(quick.amountMl)}>
           {quick.label.trim() || "Quick add"}
@@ -145,7 +146,7 @@ export function AmountHabitRow({habit,date,today,update,onRequestDelete,alignPla
     {open && <div id={id} className={css.logger}>
       {canLog && <p>Counts as complete at {formatAmount(completionThreshold(target))}</p>}
       {canLog && <div className={css.actions}>
-        {rule.quickAmounts.map((q,i)=><button key={i} disabled={edit!==null} onClick={()=>log(q.amountMl)}>+{formatAmount(q.amountMl)}{q.label?" "+q.label:""}</button>)}
+        {quickAmounts.map((q,i)=><button key={i} disabled={edit!==null} onClick={()=>log(q.amountMl)}>+{formatAmount(q.amountMl)}{q.label?" "+q.label:""}</button>)}
         <button onClick={()=>{setCustom(true);setEdit(null);setAmount("")}}>Custom amount</button>
       </div>}
       {!canLog && <p>{!scheduled?"No check-in scheduled.":"Logging opens on this date."}</p>}

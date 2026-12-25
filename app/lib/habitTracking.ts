@@ -30,6 +30,15 @@ export function ruleForDate(habit: TrackedHabit, date: string): HabitRule {
     };
 }
 
+// Shortcuts are input preferences. Only the target and schedule depend on the date being logged.
+export function latestHabitRule(habit: TrackedHabit, date: string): HabitRule {
+  let latest: HabitRule | undefined;
+  for (const rule of habit.trackingRules ?? []) {
+    if (!latest || rule.effectiveFrom > latest.effectiveFrom) latest = rule;
+  }
+  return latest ?? ruleForDate(habit, date);
+}
+
 export function habitScheduled(habit: TrackedHabit, date: string) {
   return date >= habit.createdAt.slice(0, 10)
     && ruleForDate(habit, date).repeatDays.includes(new Date(date + "T12:00:00Z").getUTCDay());

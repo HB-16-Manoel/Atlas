@@ -295,12 +295,29 @@ try {
   const options=page.locator("dialog[open]");
   await options.getByLabel("Daily target (mL)").fill("3000");
   await options.getByRole("button",{name:"Sunday",exact:true}).click();
+  await options.getByRole("button",{name:"+ Save a quick amount"}).click();
+  await options.getByLabel("Quick amount label 2",{exact:true}).fill("Metal cup");
+  await options.getByLabel("Quick amount mL 2",{exact:true}).fill("830");
   await options.getByRole("button",{name:"Save options",exact:true}).click();
+  const metalCup=water.getByRole("button",{name:"Log 830 mL · Metal cup",exact:true});
+  await metalCup.waitFor();
+
   await water.getByText("1.95 / 2.6 L",{exact:true}).waitFor();
   await page.waitForTimeout(800);
   assert.equal(savedWater.tracking_rules.length,2);
   assert.equal(savedWater.tracking_rules[0].targetMl,2600,"historical rule stays unchanged");
   assert.equal(savedWater.tracking_rules[1].targetMl,3000);
+  await page.reload();
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  await metalCup.click();
+  await water.getByText("2.78 / 2.6 L",{exact:true}).waitFor();
+  await water.getByRole("button",{expanded:false}).click();
+  await water.getByRole("button",{name:"+830 mL Metal cup",exact:true}).waitFor();
+  await water.getByRole("button",{name:"Remove 830 mL entry",exact:true}).click();
+  await water.getByText("1.95 / 2.6 L",{exact:true}).waitFor();
+  await water.getByRole("button",{expanded:true}).click();
+  console.log("PASS: edited quick amount is immediately available, persists after reload, and leaves today's target intact");
+
   assert(!savedWater.tracking_rules[1].repeatDays.includes(0));
   await water.getByRole("button",{expanded:false}).click();
   for(const size of [{width:1366,height:768},{width:1280,height:650}]) {
