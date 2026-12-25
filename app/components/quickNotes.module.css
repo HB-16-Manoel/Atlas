@@ -1,11 +1,15 @@
 
 .eyebrow { color:#aab3c9; font-size:11px; font-weight:500; text-transform:uppercase; letter-spacing:.14em; }
-button.eyebrow { cursor:pointer; padding-block:6px; }
-button.eyebrow:hover { color:#e4e9f8; }
+.homeCard { display:flex; flex-direction:column; }
+.homeCard .cardHead { min-height:32px; }
+.emptyBody { display:flex; align-items:center; min-height:83px; flex:1; padding-block:6px; }
+.emptyStatus { font-size:13px; color:#a3aec9; }
+.emptyAction { display:flex; align-items:center; gap:9px; width:100%; min-height:44px; padding:9px 12px; border:1px solid #ffffff13; border-radius:8px; background:#ffffff04; color:#bec9e1; font-size:13px; text-align:left; cursor:pointer; transition:background 150ms ease,border-color 150ms ease,color 150ms ease; }
+.emptyAction svg { color:#95a9dc; flex:none; }
+.emptyAction:hover { background:#5b7cff0d; border-color:#7892ff45; color:#eef2ff; }
 .cardHead,.panelHead,.actions { display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .icon { display:grid; place-items:center; width:32px; height:32px; flex:none; border-radius:8px; border:1px solid #ffffff19; color:#bec9e5; font-size:19px; line-height:1; cursor:pointer; }
 .icon:hover { background:#ffffff0b; color:#f1f3fc; }
-.icon:disabled,button.eyebrow:disabled { opacity:.5; cursor:default; }
 .empty { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-top:12px; color:#a3aec9; font-size:13px; }
 .textButton { color:#aebeff; padding:4px 3px; cursor:pointer; }
 .textButton:hover { color:#d5deff; }
@@ -45,5 +49,5 @@ button.eyebrow:hover { color:#e4e9f8; }
 .confirmLabel { flex:1; align-self:center; font-size:13px; color:#e6d3db; }
 .listRow .actions { gap:2px; }
 .panelStatus { padding:8px 16px 0; color:#ffb5b5; font-size:12px; }
-.cardHead button:focus-visible,.viewAll:focus-visible,.previews button:focus-visible,.dialog button:focus-visible { outline:2px solid #8da7ff; outline-offset:2px; }
+.emptyAction:focus-visible,.cardHead button:focus-visible,.viewAll:focus-visible,.previews button:focus-visible,.dialog button:focus-visible { outline:2px solid #8da7ff; outline-offset:2px; }
 @media(prefers-reduced-motion:reduce) { .dialog::backdrop { transition:none; } }

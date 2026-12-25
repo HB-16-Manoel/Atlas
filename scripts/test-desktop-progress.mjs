@@ -240,8 +240,11 @@ try {
   // Quick Notes use their own cloud table and retain edits through reload.
   await page.emulateMedia({reducedMotion:"no-preference"});
   const quick=page.getByRole("region",{name:"Quick Notes",exact:true});
-  await quick.getByText("Nothing saved yet.",{exact:true}).filter({visible:true}).waitFor();
-  await quick.getByRole("button",{name:"New quick note",exact:true}).click();
+  const emptyAction=quick.getByRole("button",{name:"Add a note",exact:true});
+  await emptyAction.waitFor();
+  assert.equal(await quick.getByRole("button").count(),1,"The empty card offers a single action");
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/quick-notes-empty.png"});
+  await emptyAction.click();
   const notesDialog=page.getByRole("dialog",{name:"Quick Notes",exact:true});
   const noteText=notesDialog.getByRole("textbox",{name:"Note text",exact:true});
   await notesDialog.waitFor();
@@ -1060,7 +1063,7 @@ try {
   await page.getByText(/No goals yet/).filter({visible:true}).first().waitFor();
   assert.equal(await page.getByText("Read books",{exact:true}).count(),0);
   await page.getByRole("button",{name:"Home",exact:true}).click();
-  await page.getByRole("region",{name:"Quick Notes",exact:true}).getByText("Nothing saved yet.",{exact:true}).filter({visible:true}).waitFor();
+  await page.getByRole("region",{name:"Quick Notes",exact:true}).getByRole("button",{name:"Add a note",exact:true}).waitFor();
   assert.equal(tables.quick_notes.length,1,"first account still has its saved note");
 
   await page.getByRole("button",{name:"Planning",exact:true}).click();

@@ -107,10 +107,11 @@ function AccountNotes({userId}:{userId:string}) {
   const status = error ? <span role="alert">{error} <button type="button" className={css.textButton} onClick={()=>void retry()}>Retry</button></span>
     : <span role="status">{saving ? "Saving…" : ""}</span>;
 
-  return <section ref={card} className={cardLayout} aria-label="Quick Notes">
+  return <section ref={card} className={`${cardLayout} ${css.homeCard}`} aria-label="Quick Notes">
     <div className={css.cardHead}>
-      <button type="button" className={css.eyebrow} aria-haspopup="dialog" disabled={loading} onClick={()=>open(null)}>Quick Notes</button>
-      <button type="button" className={css.icon} aria-label="New quick note" disabled={loading} onClick={()=>open(crypto.randomUUID())}><NoteIcon kind="add"/></button>
+      <h2 className={css.eyebrow}>Quick Notes</h2>
+      {notes.length > 0 && <button type="button" className={css.icon} aria-label="New quick note"
+        onClick={()=>open(crypto.randomUUID())}><NoteIcon kind="add"/></button>}
     </div>
     {notes.length ? <>
       <div className={css.previews}>
@@ -119,9 +120,15 @@ function AccountNotes({userId}:{userId:string}) {
       <button type="button" className={css.viewAll} aria-haspopup="dialog" onClick={()=>open(null)}>
         View all notes <NoteIcon kind="chevron"/>
       </button>
-    </> : <div className={css.empty}>
-      <span>{loading ? "Loading notes…" : error ? "Notes are unavailable." : "Nothing saved yet."}</span>
-      {!loading && !error && <button type="button" className={css.textButton} onClick={()=>open(crypto.randomUUID())}>New note</button>}
+    </> : <div className={css.emptyBody}>
+      {loading || error ? (
+        <p className={css.emptyStatus}>{loading ? "Loading notes…" : "Notes are unavailable."}</p>
+      ) : (
+        <button type="button" className={css.emptyAction} aria-haspopup="dialog" onClick={()=>open(crypto.randomUUID())}>
+          <NoteIcon kind="add"/>
+          <span>Add a note</span>
+        </button>
+      )}
     </div>}
     {error && <div className={css.cardStatus}>{status}</div>}
     <dialog ref={dialog} className={css.dialog} aria-labelledby={titleId}
