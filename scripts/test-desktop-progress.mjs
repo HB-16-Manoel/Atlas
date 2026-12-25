@@ -752,8 +752,8 @@ try {
   for (const [name, text] of [
     ["Week", "Last 7 days"],
     ["Month", "Last 30 days"],
-    ["3 Months", "Last 12 weeks"],
-    ["Year", "Last 12 months"],
+    ["12 weeks", "Last 12 weeks"],
+    ["Year", "Calendar year"],
   ]) {
     await page.getByRole("button", { name, exact: true }).click();
     assert.equal(
@@ -762,14 +762,14 @@ try {
       `${name}: graph period changes`,
     );
     const points=chart.locator("button[tabindex]");
-    assert.equal(await points.count(),name==="Week"?7:name==="Month"?30:12);
+    assert.equal(await points.count(),name==="Week"?7:name==="Month"?30:name==="Year"?Number(today.slice(5,7)):12);
     await points.last().hover();
     assert.match(await chart.locator("output").innerText(),/67\/100/);
     await points.first().tap();
-    assert.match(await chart.locator("output").innerText(),/No plan/);
+    if(await points.count()>1) assert.match(await chart.locator("output").innerText(),/No plan/);
     await points.first().focus();
     await page.keyboard.press("ArrowRight");
-    assert(await points.nth(1).evaluate(el=>document.activeElement===el));
+    if(await points.count()>1) assert(await points.nth(1).evaluate(el=>document.activeElement===el));
     await page.keyboard.press("Escape");
     assert.equal(await chart.locator("output").count(),0);
   }
@@ -782,6 +782,8 @@ try {
   tables.habits[0].started_on=start;
   for(let n=2;n<200;n++) tables.habit_completions.push({id:crypto.randomUUID(),user_id:userId,habit_id:tables.habits[0].id,
     completion_date:new Date(Date.now()-n*86400000).toISOString().slice(0,10),revision:1,deleted_at:null});
+  tables.tasks.push({...tables.tasks[0],id:crypto.randomUUID(),title:"Historical score fixture",
+    task_date:`${Number(today.slice(0,4))-1}-02-01`,completed_at:now});
   await page.reload();
   await page.getByRole("button",{name:"Progress",exact:true}).click();
   await calendar.getByText("200 days",{exact:true}).first().waitFor();
@@ -791,6 +793,29 @@ try {
   await calendar.getByRole("button",{name:start+" · Checked"}).waitFor();
   await calendar.getByRole("button",{name:"Latest",exact:true}).tap();
   await calendar.getByRole("button",{name:today+" · Checked"}).waitFor();
+  const nav=chart.getByRole("group",{name:"Score history navigation"});
+  const previousRange=nav.getByRole("button",{name:"Previous range"});
+  const nextRange=nav.getByRole("button",{name:"Next range"});
+  for(const name of ["Week","Month","12 weeks","Year"]) {
+    await chart.getByRole("button",{name,exact:true}).click();
+    const latest=await nav.locator("[data-score-range]").innerText();
+    assert(await nextRange.isDisabled());
+    await previousRange.click();
+    assert.notEqual(await nav.locator("[data-score-range]").innerText(),latest);
+    await chart.getByText("Range average",{exact:true}).waitFor();
+    if(name==="Year") {
+      assert.equal(await chart.locator("button[tabindex]").count(),12);
+      await chart.getByRole("button",{name:/02-01.*Average 100/}).waitFor();
+      assert(await previousRange.isDisabled());
+    }
+    await nextRange.click();
+    assert.equal(await nav.locator("[data-score-range]").innerText(),latest);
+    await previousRange.click();
+    await nav.getByRole("button",{name:"Latest"}).click();
+    assert.equal(await nav.locator("[data-score-range]").innerText(),latest);
+    assert(await nextRange.isDisabled());
+  }
+  console.log("PASS: all four ranges page backward, forward and Latest, with historical scores and navigation bounds");
   const editedMilestoneCard = page.getByRole("article", { name: "Edited milestone outcome", exact: true });
   await editedMilestoneCard.locator("summary").filter({ hasText: "Details" }).click();
   await editedMilestoneCard.getByRole("button",{name:"Unlink Second routine"}).click();

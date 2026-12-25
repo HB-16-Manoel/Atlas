@@ -17,7 +17,6 @@ export default function HabitCalendar({habits,today}:{habits:Habit[];today:strin
   const habit=habits.find(h=>h.cloudId===id) ?? habits[0];
   if(!habit) return null;
   return <section aria-label="Habit history" className={css.calendar}>
-    <h3 className={css.eyebrow}>Habit history</h3>
     <Grid key={habit.cloudId} habit={habit} today={today} picker={habits.length>1 ?
       <select aria-label="Linked habit" value={habit.cloudId} onChange={e=>select(e.target.value)}>
         {habits.map(h=><option key={h.cloudId} value={h.cloudId}>{h.name}</option>)}
@@ -36,9 +35,10 @@ function Grid({habit,today,picker}:{habit:Habit;today:string;picker:ReactNode}) 
   const label=(date:string)=>new Date(date+"T12:00:00").toLocaleDateString("en-US",{month:"short"});
   const shortDate=(date:string)=>new Date(date+"T12:00:00").toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
   return <div className={css.history}>
+    <h3 className={css.eyebrow}>Habit history</h3>
     <div className={css.gridHead}>
       <div className={css.historyIdentity}>{picker}
-        <small>{shortDate(cells[0].date < habit.createdAt ? habit.createdAt : cells[0].date)} – {shortDate(cells.at(-1)!.date)}</small>
+        <small>{shortDate(cells[0].date)} – {shortDate(cells.at(-1)!.date)}</small>
       </div>
       <span>Current habit streak <b>{streak} {streak===1?"day":"days"}</b> · Best habit streak <b>{best} {best===1?"day":"days"}</b></span>
       {(older||back>0) && <div>
@@ -48,7 +48,7 @@ function Grid({habit,today,picker}:{habit:Habit;today:string;picker:ReactNode}) 
         <button disabled={!back} aria-label="Later weeks" onClick={()=>browse(Math.max(0,back-length))}>›</button>
       </div>}
     </div>
-    <div className={css.matrix} style={{gridTemplateColumns:"30px repeat("+length+",minmax(0, 26px))"}}>
+    <div className={css.matrix} style={{gridTemplateColumns:"30px repeat("+length+",minmax(0, "+(length<=12?30:26)+"px))"}}>
       {["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map((name,i)=>
         <small key={name} style={{gridColumn:1,gridRow:i+2}}>{name}</small>)}
       {cells.map(({date},i)=>i%7===0 && (i===0 || (i>=14 && date.slice(0,7)!==cells[i-7].date.slice(0,7))) ?

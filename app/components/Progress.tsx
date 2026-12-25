@@ -2,26 +2,52 @@
 
 import { useEffect, useMemo, useState } from "react";
 import type { Task, Habit } from "./Planning";
-import { historyFor, trend, periods, streaks, insight, dayKey, type Day, type Period } from "../lib/progressHistory";
+import { historyFor, chartRange, trend, periods, streaks, insight, dayKey, type Day, type Period } from "../lib/progressHistory";
 import { daysSinceMonday } from "../lib/calendarWeek";
 import Goals from "./Goals";
 import css from "./progress.module.css";
 
-function ScoreChart({days}: {days: Day[]}) {
+const rangeDate = new Intl.DateTimeFormat("en-US", {month:"short",day:"numeric",year:"numeric"});
+
+function ScoreChart({todayKey,todayScore,tasks,habits}: {
+  todayKey:string; todayScore:Day["score"]; tasks:Task[]; habits:Habit[];
+}) {
   const [period, choose] = useState<Period>("Week");
+  const [page, setPage] = useState(0);
   const [selected, select] = useState<number | null>(null);
+  const oldest = useMemo(() => {
+    let date = todayKey;
+    for (const task of tasks) if (task.date < date) date = task.date;
+    for (const habit of habits) if (habit.createdAt.slice(0,10) < date) date = habit.createdAt.slice(0,10);
+    return date;
+  }, [tasks, habits, todayKey]);
+  const today = useMemo(()=>new Date(todayKey+"T12:00:00"),[todayKey]);
+  const range = useMemo(()=>chartRange(today,period,page),[today,period,page]);
+  const days = useMemo(()=>historyFor(range.end,tasks,habits,range.start),[range,tasks,habits]);
   const points = useMemo(()=>trend(days,period),[days,period]);
-  const today = days.at(-1)?.score;
+  const planned = days.filter(day=>day.score!==null);
+  const rangeAverage = planned.length ? Math.round(planned.reduce((sum,day)=>sum+(day.score??0),0)/planned.length) : null;
+  const title = rangeDate.formatRange(range.start,range.end);
+  function showPage(next:number) {
+    setPage(next);
+    select(null);
+  }
   const detail = (p: typeof points[number]) => p.range+" · "+(p.score===null?"No plan":
     period==="Week" || period==="Month" ? "Daily Score "+p.score+"/100" : `Average ${p.score}/100 · ${p.tracked} planned ${p.tracked===1?"day":"days"}`);
   return <section className={css.card} aria-label="Daily Score chart">
     <div className={css.row}>
       <div>
         <h2 className={css.eyebrow}>Overall Progress</h2>
-        <div className={css.score}><strong>{today ?? "—"}</strong><span>Today’s score</span></div>
+        <div className={css.score}><strong>{(page ? rangeAverage : todayScore) ?? "—"}</strong><span>{page ? "Range average" : "Today’s score"}</span></div>
       </div>
       <div className={css.filters}>{(Object.keys(periods) as Period[]).map(name=>
-        <button key={name} aria-pressed={name===period} onClick={()=>{choose(name);select(null);}}>{name}</button>)}</div>
+        <button key={name} aria-pressed={name===period} onClick={()=>{choose(name);showPage(0);}}>{name}</button>)}</div>
+    </div>
+    <div className={css.chartNav} role="group" aria-label="Score history navigation">
+      <button type="button" aria-label="Previous range" disabled={dayKey(range.start)<=oldest} onClick={()=>showPage(page+1)}>‹</button>
+      <span className={css.chartRange} data-score-range aria-live="polite">{title}</span>
+      <button type="button" aria-label="Next range" disabled={!page} onClick={()=>showPage(page-1)}>›</button>
+      <button type="button" className={css.chartLatest} disabled={!page} onClick={()=>showPage(0)}>Latest</button>
     </div>
     <div className={css.plot} onMouseLeave={()=>select(null)} onBlur={()=>select(null)}>
       {[100,75,50,25,0].map(n=><div key={n} className={css.rule} style={{top:(100-n)+"%"}}><span>{n}</span></div>)}
@@ -38,6 +64,7 @@ function ScoreChart({days}: {days: Day[]}) {
         onMouseEnter={()=>select(i)} onClick={()=>select(i)} onFocus={()=>select(i)}
         onKeyDown={e=>{if(e.key==="Escape")select(null);
           if(e.key==="ArrowRight"||e.key==="ArrowLeft"){
+          e.preventDefault();
           const node=e.key==="ArrowRight"?e.currentTarget.nextElementSibling:e.currentTarget.previousElementSibling;
           if(node instanceof HTMLButtonElement)node.focus();
         }}}>
@@ -49,7 +76,7 @@ function ScoreChart({days}: {days: Day[]}) {
         {detail(points[selected])}
       </output>}
     </div>
-    <div className={css.caption}><span>{period==="3 Months"?"Week starting Monday":"Daily Score"}</span><span>{periods[period]}</span></div>
+    <div className={css.caption}><span>{period==="12 weeks"?"Week starting Monday":"Daily Score"}</span><span>{page ? (period === "Year" ? "Full calendar year" : period === "12 weeks" ? "12 full weeks" : period === "Week" ? "7 days" : "30 days") : periods[period]}</span></div>
   </section>;
 }
 
@@ -86,7 +113,7 @@ export default function Progress({tasks,habits,toggleTask,toggleHabit}:{
   const duration = (n:number) => n+" "+(n===1?"day":"days");
   return <div className={css.page} data-progress-scroll>
     <h1>Progress</h1>
-    <ScoreChart days={days}/>
+    <ScoreChart todayKey={key} todayScore={days.at(-1)?.score??null} tasks={tasks} habits={habits}/>
     <div className={css.columns}>
       <Goals tasks={tasks} habits={habits} today={key} toggleTask={toggleTask} toggleHabit={toggleHabit}/>
       <section className={css.card} aria-label="Weekly completion">

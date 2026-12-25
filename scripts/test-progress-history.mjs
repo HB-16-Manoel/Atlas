@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import {historyFor, dayKey, trend, periods, streaks, insight} from "../app/lib/progressHistory.ts";
+import {historyFor, chartRange, dayKey, trend, periods, streaks, insight} from "../app/lib/progressHistory.ts";
 const today = new Date(2026,11,15,12);
 const key = offset => dayKey(new Date(2026,11,15-offset,12));
 const task = {id:1,date:key(0),completed:false};
@@ -20,7 +20,7 @@ for(const period of Object.keys(periods)){
   assert(trend(sparse,period).some(v=>v.score===null));
 }
 assert.equal(trend(sparse,"Year").at(-1).score,33);
-assert.equal(trend(sparse,"3 Months").at(-1).score,0);
+assert.equal(trend(sparse,"12 weeks").at(-1).score,0);
 assert.deepEqual(streaks(full.slice(-30)),{current:30,best:28});
 const morning = [...full.slice(-3),zero.at(-1)];
 assert.deepEqual(streaks(morning),{current:3,best:3});
@@ -49,7 +49,7 @@ assert.equal(habitWindow(key(0),key(0),[],0,26).cells[0].state,"Before start");
 assert.match(insight(sparse).title,/1 of the last 7/);
 console.log("PASS: complete habit history, before start, individual streak, sparse activity count");
 const yearTurn=historyFor(new Date(2027,0,1,12),[],[]);
-const weeks=trend(yearTurn,"3 Months");
+const weeks=trend(yearTurn,"12 weeks");
 assert.equal(weeks.length,12);
 assert.equal(weeks.at(-1).total,5);
 assert.match(weeks.at(-1).range,/Dec 28, 2026.*Jan 1, 2027.*Week so far/);
@@ -64,9 +64,35 @@ assert.equal(broken.best,4);
 assert.equal(broken.streak,1);
 console.log("PASS: year turn, leap month, partial week and historical best habit streak");
 
-const sunday = trend(historyFor(new Date(2027,0,3,12),[],[]),"3 Months").at(-1);
+const sunday = trend(historyFor(new Date(2027,0,3,12),[],[]),"12 weeks").at(-1);
 assert.equal(sunday.total,7);
 assert.doesNotMatch(sunday.range,/Week so far/);
-const monday = trend(historyFor(new Date(2027,0,4,12),[],[]),"3 Months").at(-1);
+const monday = trend(historyFor(new Date(2027,0,4,12),[],[]),"12 weeks").at(-1);
 assert.equal(monday.total,1);
 assert.match(monday.range,/Week so far/);
+
+const christmasEve = new Date(2026,11,24,12);
+function rangeKeys(date,period,back) {
+  const {start,end}=chartRange(date,period,back);
+  return [dayKey(start),dayKey(end)];
+}
+assert.deepEqual(rangeKeys(christmasEve,"Week",0),["2026-12-18","2026-12-24"]);
+assert.deepEqual(rangeKeys(christmasEve,"Week",1),["2026-12-11","2026-12-17"]);
+assert.deepEqual(rangeKeys(christmasEve,"Month",1),["2026-10-26","2026-11-24"]);
+assert.deepEqual(rangeKeys(christmasEve,"12 weeks",0),["2026-10-05","2026-12-24"]);
+assert.deepEqual(rangeKeys(christmasEve,"12 weeks",1),["2026-07-13","2026-10-04"]);
+assert.deepEqual(rangeKeys(new Date(2025,0,1,12),"Year",1),["2024-01-01","2024-12-31"]);
+const historicalYear=chartRange(new Date(2025,0,1,12),"Year",1);
+const oldPoint=trend(historyFor(historicalYear.end,[{date:"2024-02-29",completed:true}],[],historicalYear.start),"Year")[1];
+assert.equal(oldPoint.total,29);
+assert.equal(oldPoint.score,100);
+assert.equal(trend(yearTurn,"Year").length,1);
+for (const date of [new Date(2026,2,30,12),new Date(2026,9,26,12),new Date(2027,0,3,12)]) {
+  for (const period of Object.keys(periods)) {
+    const current=chartRange(date,period,0);
+    const previous=chartRange(date,period,1);
+    previous.end.setDate(previous.end.getDate()+1);
+    assert.equal(dayKey(previous.end),dayKey(current.start),period+" pages must be adjacent");
+  }
+}
+console.log("PASS: contiguous ranges, Monday weeks, calendar years, leap-day scores and daylight-saving boundaries");

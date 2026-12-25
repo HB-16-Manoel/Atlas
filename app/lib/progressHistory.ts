@@ -3,14 +3,36 @@ import { habitScheduled, habitCompleted } from "./habitTracking.ts";
 import { calculateDailyScore } from "./dailyScore.ts";
 import type { Task, Habit } from "../components/Planning";
 
-export const periods = { Week: "Last 7 days", Month: "Last 30 days", "3 Months": "Last 12 weeks", Year: "Last 12 months" };
+export const periods = { Week: "Last 7 days", Month: "Last 30 days", "12 weeks": "Last 12 weeks", Year: "Calendar year" };
 export type Period = keyof typeof periods;
 
 export function dayKey(date: Date) {
   return [date.getFullYear(), String(date.getMonth()+1).padStart(2,"0"), String(date.getDate()).padStart(2,"0")].join("-");
 }
 
-export function historyFor(today: Date, tasks: Task[], habits: Habit[]) {
+function shiftDays(date: Date, count: number) {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate()+count, 12);
+}
+
+export function chartRange(today: Date, period: Period, pagesBack: number) {
+  if (period === "Year") {
+    const year = today.getFullYear() - pagesBack;
+    return {
+      start: new Date(year, 0, 1, 12),
+      end: pagesBack === 0 ? today : new Date(year, 11, 31, 12),
+    };
+  }
+  if (period === "12 weeks") {
+    const monday = shiftDays(today, -daysSinceMonday(today.getDay()));
+    const start = shiftDays(monday, -77 - pagesBack*84);
+    return {start, end: pagesBack === 0 ? today : shiftDays(start, 83)};
+  }
+  const size = period === "Week" ? 7 : 30;
+  const end = shiftDays(today, -pagesBack*size);
+  return {start: shiftDays(end, 1-size), end};
+}
+
+export function historyFor(today: Date, tasks: Task[], habits: Habit[], start = new Date(today.getFullYear(), today.getMonth()-11, 1, 12)) {
   // Corrections belong to the scheduled date, not the timestamp of the edit.
   const byDay = new Map<string, Task[]>();
   for (const task of tasks) {
@@ -18,16 +40,15 @@ export function historyFor(today: Date, tasks: Task[], habits: Habit[]) {
     list.push(task);
     byDay.set(task.date, list);
   }
-  const checks = habits.map(habit => ({ habit, dates: new Set(habit.completedDates) }));
   const days = [];
-  const cursor = new Date(today.getFullYear(), today.getMonth()-11, 1, 12);
+  const cursor = new Date(start);
   const end = dayKey(today);
   for (; dayKey(cursor) <= end; cursor.setDate(cursor.getDate()+1)) {
     const key = dayKey(cursor);
     const scheduled = byDay.get(key) ?? [];
-    const active = checks.filter(({habit}) => habitScheduled(habit,key));
+    const active = habits.filter(habit => habitScheduled(habit,key));
     const done = scheduled.filter(t => t.completed).length;
-    const logged = active.filter(h => habitCompleted(h.habit,key)).length;
+    const logged = active.filter(habit => habitCompleted(habit,key)).length;
     const score = calculateDailyScore(done, scheduled.length, logged, active.length);
     days.push({
       key, date: new Date(cursor), done, scheduled: scheduled.length, logged, active: active.length,
@@ -42,13 +63,14 @@ export type Day = ReturnType<typeof historyFor>[number];
 export function trend(days: Day[], period: Period) {
   const groups: Day[][] = [];
   if (period === "Year") {
-    for (const day of days) {
+    const year = days.at(-1)?.date.getFullYear();
+    for (const day of days.filter(day => day.date.getFullYear() === year)) {
       if (groups.at(-1)?.[0].key.slice(0,7) !== day.key.slice(0,7)) groups.push([]);
       groups[groups.length-1].push(day);
     }
   } else {
     // Match the Monday start used by the weekly Completion card.
-    const size = period === "3 Months" ? 7 : 1;
+    const size = period === "12 weeks" ? 7 : 1;
     const elapsedWeekDays = daysSinceMonday(days.at(-1)?.date.getDay() ?? 1) + 1;
     const recent = days.slice(period === "Week" ? -7 : period === "Month" ? -30 : -(77 + elapsedWeekDays));
     for (let i=0; i<recent.length; i+=size) groups.push(recent.slice(i,i+size));
@@ -56,12 +78,12 @@ export function trend(days: Day[], period: Period) {
   return groups.map(group => {
     const scores = group.flatMap(d => d.score === null ? [] : [d.score]);
     const start = group[0], end = group[group.length-1];
-    const partial = period==="3 Months" && group.length<7;
+    const partial = period==="12 weeks" && group.length<7;
     const shortDate = (date:Date)=>date.toLocaleDateString("en-US",{month:"short",day:"numeric"});
-    const label = period==="3 Months" ? (partial ? "This wk" : shortDate(start.date)) : end.date.toLocaleDateString("en-US", period==="Week" ? {weekday:"short"} :
+    const label = period==="12 weeks" ? (partial ? "This wk" : shortDate(start.date)) : end.date.toLocaleDateString("en-US", period==="Week" ? {weekday:"short"} :
       period==="Year" ? {month:"short"} : {month:"short",day:"numeric"});
     const weekRange = start.date.toLocaleDateString("en-US",{month:"short",day:"numeric",...(start.date.getFullYear()!==end.date.getFullYear()?{year:"numeric" as const}:{})})+" – "+end.date.toLocaleDateString("en-US",{month:"short",day:"numeric",year:"numeric"});
-    return { label, range: period==="3 Months" ? weekRange+(partial?" · Week so far":"") : start===end ? start.key : start.key+" – "+end.key,
+    return { label, range: period==="12 weeks" ? weekRange+(partial?" · Week so far":"") : start===end ? start.key : start.key+" – "+end.key,
       tracked: scores.length, total: group.length,
       score: scores.length ? Math.round(scores.reduce((a,b)=>a+b,0)/scores.length) : null };
   });
