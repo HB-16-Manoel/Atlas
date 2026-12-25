@@ -259,21 +259,24 @@ try {
   await notesDialog.getByRole("button",{name:"Retry",exact:true}).click();
   for(let i=0;i<30 && tables.quick_notes[0]?.body!=="Ask coach about Sunday";i++) await pause(100);
   assert.equal(tables.quick_notes[0].body,"Ask coach about Sunday");
-  if(process.env.ATLAS_TEST_SCREENSHOTS) {
-    await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/quick-notes-inline.png"});
-    await notesDialog.getByRole("button",{name:"Done",exact:true}).click();
-    await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/quick-notes-overlay.png"});
-  }
+  await notesDialog.getByRole("button",{name:"Ask coach about Sunday",exact:true}).click();
+  await noteText.fill("Ask coach about next Sunday");
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/quick-notes-inline.png"});
+  await notesDialog.getByRole("heading",{name:"Quick Notes"}).click();
+  assert.equal(await noteText.count(),0,"clicking off exits inline editing");
+  for(let i=0;i<30 && tables.quick_notes[0]?.body!=="Ask coach about next Sunday";i++) await pause(100);
+  assert.equal(tables.quick_notes[0].body,"Ask coach about next Sunday");
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/quick-notes-overlay.png"});
   await notesDialog.getByRole("button",{name:"Close quick notes"}).click();
   // The dialog stays open briefly while the reverse motion runs.
   assert(await notesDialog.isVisible());
   await notesDialog.waitFor({state:"hidden"});
-  await quick.getByRole("button",{name:"Ask coach about Sunday",exact:true}).waitFor();
+  await quick.getByRole("button",{name:"Ask coach about next Sunday",exact:true}).waitFor();
   if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/quick-notes-home.png"});
   await page.reload();
-  await quick.getByRole("button",{name:"Ask coach about Sunday",exact:true}).waitFor();
-  const previews=quick.getByRole("button",{name:/^Ask coach about Sunday$|^Book to bring tomorrow$/});
-  assert.deepEqual(await previews.allTextContents(),["Ask coach about Sunday","Book to bring tomorrow"]);
+  await quick.getByRole("button",{name:"Ask coach about next Sunday",exact:true}).waitFor();
+  const previews=quick.getByRole("button",{name:/^Ask coach about next Sunday$|^Book to bring tomorrow$/});
+  assert.deepEqual(await previews.allTextContents(),["Ask coach about next Sunday","Book to bring tomorrow"]);
   await quick.getByRole("button",{name:"View all notes",exact:true}).click();
   assert.equal(await notesDialog.getByRole("textbox").count(),0,"View all opens a list before a note is selected");
   await notesDialog.getByRole("button",{name:"Book to bring tomorrow",exact:true}).click();
@@ -283,13 +286,13 @@ try {
   const second=await context.newPage();
   await second.goto(origin);
   const remoteQuick=second.getByRole("region",{name:"Quick Notes",exact:true});
-  await remoteQuick.getByRole("button",{name:"Ask coach about Sunday",exact:true}).waitFor();
+  await remoteQuick.getByRole("button",{name:"Ask coach about next Sunday",exact:true}).waitFor();
   await quick.getByRole("button",{name:"Book to bring tomorrow",exact:true}).click();
-  await notesDialog.getByRole("button",{name:"Delete note",exact:true}).click();
-  await notesDialog.getByRole("button",{name:"Cancel",exact:true}).click();
+  await notesDialog.getByRole("button",{name:"Delete note: Book to bring tomorrow",exact:true}).click();
+  await notesDialog.getByRole("button",{name:"Cancel deletion",exact:true}).click();
   assert.equal(tables.quick_notes.length,2);
-  await notesDialog.getByRole("button",{name:"Delete note",exact:true}).click();
-  await notesDialog.getByRole("button",{name:"Delete",exact:true}).click();
+  await notesDialog.getByRole("button",{name:"Delete note: Book to bring tomorrow",exact:true}).click();
+  await notesDialog.getByRole("button",{name:"Confirm delete note",exact:true}).click();
   for(let i=0;i<30 && tables.quick_notes.length!==1;i++) await pause(100);
   assert.equal(tables.quick_notes.length,1);
   await second.bringToFront();

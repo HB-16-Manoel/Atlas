@@ -9,6 +9,7 @@ import { useAuth } from "./AuthProvider";
 import css from "./versions.module.css";
 
 const notes: Record<string, string> = {
+  "2.5.11": "Quick Notes click-away editing",
   "2.5.10": "Inline Quick Notes",
   "2.5.9": "Quick Notes on Home",
   "2.5.8": "Immediate hydration shortcuts",

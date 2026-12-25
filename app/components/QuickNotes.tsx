@@ -30,8 +30,14 @@ function AccountNotes({userId}:{userId:string}) {
   const titleId = useId();
   const [selected, select] = useState<string|null>(null);
   const [editingOrder, setEditingOrder] = useState<string[]>([]);
-  const [confirm, confirmDelete] = useState(false);
-  const current = notes.find(note=>note.id===selected);
+  const [confirm, confirmDelete] = useState<string|null>(null);
+  const byId = new Map(notes.map(note=>[note.id,note]));
+  const orderedIds = selected ? [...new Set([...editingOrder, ...byId.keys()])] : [...byId.keys()];
+
+  function finishEditing() {
+    void flush();
+    select(null);
+  }
 
   function transformFromCard() {
     const source = card.current?.getBoundingClientRect();
@@ -42,15 +48,10 @@ function AccountNotes({userId}:{userId:string}) {
     return `translate(${dx}px,${dy}px) scale(${source.width/target.width},${source.height/target.height})`;
   }
 
-  function selectNote(id: string | null) {
-    const ids = notes.map(note => note.id);
-    setEditingOrder(id && !ids.includes(id) ? [id, ...ids] : ids);
-    select(id);
-    confirmDelete(false);
-  }
-
   function focusNote(id: string) {
-    selectNote(id);
+    setEditingOrder(byId.has(id) ? orderedIds : [id,...orderedIds]);
+    select(id);
+    confirmDelete(null);
     requestAnimationFrame(()=>editor.current?.focus());
   }
 
@@ -58,7 +59,11 @@ function AccountNotes({userId}:{userId:string}) {
     const modal = dialog.current;
     if (!modal || modal.open) return;
     previous.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    flushSync(()=>selectNote(id));
+    flushSync(()=>{
+      setEditingOrder(id && !byId.has(id) ? [id,...byId.keys()] : [...byId.keys()]);
+      select(id);
+      confirmDelete(null);
+    });
     modal.showModal();
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!reduced) {
@@ -93,12 +98,10 @@ function AccountNotes({userId}:{userId:string}) {
     previous.current?.focus({preventScroll:true});
   }
 
-  function remove() {
-    if (!current) return;
-    change(current.id,null);
+  function remove(id: string) {
+    change(id,null);
     void flush();
-    confirmDelete(false);
-    selectNote(null);
+    confirmDelete(null);
   }
 
   const status = error ? <span role="alert">{error} <button type="button" className={css.textButton} onClick={()=>void retry()}>Retry</button></span>
@@ -107,14 +110,14 @@ function AccountNotes({userId}:{userId:string}) {
   return <section ref={card} className={cardLayout} aria-label="Quick Notes">
     <div className={css.cardHead}>
       <button type="button" className={css.eyebrow} aria-haspopup="dialog" disabled={loading} onClick={()=>open(null)}>Quick Notes</button>
-      <button type="button" className={css.icon} aria-label="New quick note" disabled={loading} onClick={()=>open(crypto.randomUUID())}>+</button>
+      <button type="button" className={css.icon} aria-label="New quick note" disabled={loading} onClick={()=>open(crypto.randomUUID())}><NoteIcon kind="add"/></button>
     </div>
     {notes.length ? <>
       <div className={css.previews}>
         {notes.slice(0,2).map(note=><button type="button" key={note.id} aria-haspopup="dialog" onClick={()=>open(note.id)}>{preview(note.body)}</button>)}
       </div>
       <button type="button" className={css.viewAll} aria-haspopup="dialog" onClick={()=>open(null)}>
-        View all notes <span aria-hidden="true">›</span>
+        View all notes <NoteIcon kind="chevron"/>
       </button>
     </> : <div className={css.empty}>
       <span>{loading ? "Loading notes…" : error ? "Notes are unavailable." : "Nothing saved yet."}</span>
@@ -126,39 +129,56 @@ function AccountNotes({userId}:{userId:string}) {
       onClick={event=>{if(event.target===event.currentTarget)void close()}}>
       <div ref={panel} className={css.panel}>
         <header className={css.panelHead}>
-          <div><h2 id={titleId}>Quick Notes</h2><p>{notes.length} {notes.length===1?"note":"notes"}</p></div>
+          <h2 id={titleId}>Quick Notes</h2>
           <div className={css.actions}>
-            <button type="button" className={css.icon} aria-label="Add note" onClick={()=>focusNote(crypto.randomUUID())}>+</button>
-            <button type="button" className={css.icon} aria-label="Close quick notes" onClick={()=>void close()}>×</button>
+            <button type="button" className={css.icon} aria-label="Add note" onClick={()=>focusNote(crypto.randomUUID())}><NoteIcon kind="add"/></button>
+            <button type="button" className={css.icon} aria-label="Close quick notes" onClick={()=>void close()}><NoteIcon kind="close"/></button>
           </div>
         </header>
+        {error && <div className={css.panelStatus}>{status}</div>}
         <div className={css.noteList} aria-label="Saved notes">
-          {(selected ? [...new Set([...editingOrder, ...notes.map(note=>note.id)])] : notes.map(note=>note.id)).map(id=>{
-            const note = notes.find(item=>item.id===id);
-            if (id===selected) {
-              return <div key={id} className={css.editRow}>
-                <textarea ref={editor} aria-label="Note text" placeholder="Write a note…" maxLength={4000}
-                  value={note?.body??""} onChange={event=>change(id,event.target.value)} onBlur={()=>void flush()}/>
-                <button type="button" className={css.textButton} onClick={()=>{
-                  void flush();
-                  selectNote(null);
-                }}>Done</button>
-              </div>;
-            }
-            return note && <button type="button" key={id} className={css.noteRow} onClick={()=>focusNote(id)}>
-              {preview(note.body)}
-            </button>;
+          {orderedIds.map(id=>{
+            const note = byId.get(id);
+            if (!note && id!==selected) return null;
+            const label = preview(note?.body??"");
+            return <div key={id} className={css.listRow} data-editing={id===selected}>
+              {confirm===id ? <>
+                <span className={css.confirmLabel}>Delete this note?</span>
+                <div className={css.actions}>
+                  <button type="button" className={css.icon} aria-label="Cancel deletion" title="Cancel"
+                    onClick={()=>confirmDelete(null)}><NoteIcon kind="close"/></button>
+                  <button type="button" className={css.trash} aria-label="Confirm delete note" title="Confirm delete"
+                    onClick={()=>remove(id)}><NoteIcon kind="trash"/></button>
+                </div>
+              </> : <>
+                {id===selected ?
+                  <textarea ref={editor} aria-label="Note text" placeholder="Write a note…" maxLength={4000}
+                    value={note?.body??""} onChange={event=>change(id,event.target.value)} onBlur={finishEditing}/>
+                  : <button type="button" className={css.noteRow} onMouseDown={event=>event.preventDefault()}
+                    onClick={()=>focusNote(id)}>{label}</button>}
+                {note && <button type="button" className={css.rowAction} aria-label={`Delete note: ${label}`} title="Delete note"
+                  onMouseDown={event=>event.preventDefault()} onClick={()=>{finishEditing();confirmDelete(id)}}>
+                  <NoteIcon kind="trash"/>
+                </button>}
+              </>}
+            </div>;
           })}
           {!notes.length && !selected && <p>Nothing saved yet.</p>}
         </div>
-        {(error || saving || current) && <footer className={css.footer}>
-          <div>{status}</div>
-          {current && (confirm ? <div className={css.actions}><span>Delete this note?</span>
-            <button type="button" className={css.textButton} onClick={()=>confirmDelete(false)}>Cancel</button>
-            <button type="button" className={css.danger} onClick={remove}>Delete</button>
-          </div> : <button type="button" className={css.textButton} onClick={()=>confirmDelete(true)}>Delete note</button>)}
-        </footer>}
+        {!error && <span className="sr-only" role="status">{saving ? "Saving…" : ""}</span>}
       </div>
     </dialog>
   </section>;
+}
+
+function NoteIcon({kind}:{kind:"add"|"close"|"chevron"|"trash"}) {
+  const paths = {
+    add: "M8 3.5v9m-4.5-4.5h9",
+    close: "m4.5 4.5 7 7m0-7-7 7",
+    chevron: "m6.5 4 4 4-4 4",
+    trash: "M3 4.5h10M6.3 4.5V3h3.4v1.5m-5.3 0 .6 8a.7.7 0 0 0 .7.7h4.6a.7.7 0 0 0 .7-.7l.6-8M7 7v3.8M9 7v3.8",
+  };
+  return <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none">
+    <path d={paths[kind]} stroke="currentColor" strokeWidth="1.25" strokeLinecap="round" strokeLinejoin="round"/>
+  </svg>;
 }
