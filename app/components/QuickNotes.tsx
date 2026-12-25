@@ -1,6 +1,7 @@
 "use client";
 
 import { useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useAuth } from "./AuthProvider";
 import { useQuickNotes } from "../hooks/useQuickNotes";
 import css from "./quickNotes.module.css";
@@ -28,6 +29,7 @@ function AccountNotes({userId}:{userId:string}) {
   const dismissing = useRef(false);
   const titleId = useId();
   const [selected, select] = useState<string|null>(null);
+  const [editingOrder, setEditingOrder] = useState<string[]>([]);
   const [confirm, confirmDelete] = useState(false);
   const current = notes.find(note=>note.id===selected);
 
@@ -40,9 +42,15 @@ function AccountNotes({userId}:{userId:string}) {
     return `translate(${dx}px,${dy}px) scale(${source.width/target.width},${source.height/target.height})`;
   }
 
-  function focusNote(id: string) {
+  function selectNote(id: string | null) {
+    const ids = notes.map(note => note.id);
+    setEditingOrder(id && !ids.includes(id) ? [id, ...ids] : ids);
     select(id);
     confirmDelete(false);
+  }
+
+  function focusNote(id: string) {
+    selectNote(id);
     requestAnimationFrame(()=>editor.current?.focus());
   }
 
@@ -50,8 +58,7 @@ function AccountNotes({userId}:{userId:string}) {
     const modal = dialog.current;
     if (!modal || modal.open) return;
     previous.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    select(id);
-    confirmDelete(false);
+    flushSync(()=>selectNote(id));
     modal.showModal();
     const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (!reduced) {
@@ -91,7 +98,7 @@ function AccountNotes({userId}:{userId:string}) {
     change(current.id,null);
     void flush();
     confirmDelete(false);
-    select(notes.find(note=>note.id!==current.id)?.id??null);
+    selectNote(null);
   }
 
   const status = error ? <span role="alert">{error} <button type="button" className={css.textButton} onClick={()=>void retry()}>Retry</button></span>
@@ -99,12 +106,17 @@ function AccountNotes({userId}:{userId:string}) {
 
   return <section ref={card} className={cardLayout} aria-label="Quick Notes">
     <div className={css.cardHead}>
-      <button type="button" className={css.eyebrow} aria-haspopup="dialog" disabled={loading} onClick={()=>open(notes[0]?.id??null)}>Quick Notes</button>
+      <button type="button" className={css.eyebrow} aria-haspopup="dialog" disabled={loading} onClick={()=>open(null)}>Quick Notes</button>
       <button type="button" className={css.icon} aria-label="New quick note" disabled={loading} onClick={()=>open(crypto.randomUUID())}>+</button>
     </div>
-    {notes.length ? <div className={css.previews}>
-      {notes.slice(0,2).map(note=><button type="button" key={note.id} aria-haspopup="dialog" onClick={()=>open(note.id)}>{preview(note.body)}</button>)}
-    </div> : <div className={css.empty}>
+    {notes.length ? <>
+      <div className={css.previews}>
+        {notes.slice(0,2).map(note=><button type="button" key={note.id} aria-haspopup="dialog" onClick={()=>open(note.id)}>{preview(note.body)}</button>)}
+      </div>
+      <button type="button" className={css.viewAll} aria-haspopup="dialog" onClick={()=>open(null)}>
+        View all notes <span aria-hidden="true">›</span>
+      </button>
+    </> : <div className={css.empty}>
       <span>{loading ? "Loading notes…" : error ? "Notes are unavailable." : "Nothing saved yet."}</span>
       {!loading && !error && <button type="button" className={css.textButton} onClick={()=>open(crypto.randomUUID())}>New note</button>}
     </div>}
@@ -120,24 +132,32 @@ function AccountNotes({userId}:{userId:string}) {
             <button type="button" className={css.icon} aria-label="Close quick notes" onClick={()=>void close()}>×</button>
           </div>
         </header>
-        <div className={css.workspace}>
-          <div className={css.noteList} aria-label="Saved notes">
-            {notes.map(note=><button type="button" key={note.id} aria-pressed={selected===note.id} onClick={()=>focusNote(note.id)}>{preview(note.body)}</button>)}
-            {!notes.length && <p>Nothing saved yet.</p>}
-          </div>
-          <div className={css.editor}>
-            {selected ? <textarea key={selected} ref={editor} aria-label="Note text" placeholder="Write a note…" maxLength={4000}
-              value={current?.body??""} onChange={event=>change(selected,event.target.value)} onBlur={()=>void flush()}/>
-              : <button type="button" className={css.textButton} onClick={()=>focusNote(crypto.randomUUID())}>New note</button>}
-          </div>
+        <div className={css.noteList} aria-label="Saved notes">
+          {(selected ? [...new Set([...editingOrder, ...notes.map(note=>note.id)])] : notes.map(note=>note.id)).map(id=>{
+            const note = notes.find(item=>item.id===id);
+            if (id===selected) {
+              return <div key={id} className={css.editRow}>
+                <textarea ref={editor} aria-label="Note text" placeholder="Write a note…" maxLength={4000}
+                  value={note?.body??""} onChange={event=>change(id,event.target.value)} onBlur={()=>void flush()}/>
+                <button type="button" className={css.textButton} onClick={()=>{
+                  void flush();
+                  selectNote(null);
+                }}>Done</button>
+              </div>;
+            }
+            return note && <button type="button" key={id} className={css.noteRow} onClick={()=>focusNote(id)}>
+              {preview(note.body)}
+            </button>;
+          })}
+          {!notes.length && !selected && <p>Nothing saved yet.</p>}
         </div>
-        <footer className={css.footer}>
+        {(error || saving || current) && <footer className={css.footer}>
           <div>{status}</div>
           {current && (confirm ? <div className={css.actions}><span>Delete this note?</span>
             <button type="button" className={css.textButton} onClick={()=>confirmDelete(false)}>Cancel</button>
             <button type="button" className={css.danger} onClick={remove}>Delete</button>
           </div> : <button type="button" className={css.textButton} onClick={()=>confirmDelete(true)}>Delete note</button>)}
-        </footer>
+        </footer>}
       </div>
     </dialog>
   </section>;
