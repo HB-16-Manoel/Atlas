@@ -794,6 +794,9 @@ try {
   await calendar.getByRole("button",{name:"Latest",exact:true}).tap();
   await calendar.getByRole("button",{name:today+" · Checked"}).waitFor();
   const nav=chart.getByRole("group",{name:"Score history navigation"});
+  const chartHeader=nav.locator("../../..");
+  assert(await chartHeader.getByRole("button",{name:"Week",exact:true}).isVisible());
+  assert.equal(await nav.locator("[data-score-range]").evaluate(el=>el.getBoundingClientRect().width),1);
   const previousRange=nav.getByRole("button",{name:"Previous range"});
   const nextRange=nav.getByRole("button",{name:"Next range"});
   for(const name of ["Week","Month","12 weeks","Year"]) {
@@ -811,7 +814,7 @@ try {
     await nextRange.click();
     assert.equal(await nav.locator("[data-score-range]").innerText(),latest);
     await previousRange.click();
-    await nav.getByRole("button",{name:"Latest"}).click();
+    await chart.getByRole("button",{name:"Latest",exact:true}).click();
     assert.equal(await nav.locator("[data-score-range]").innerText(),latest);
     assert(await nextRange.isDisabled());
   }

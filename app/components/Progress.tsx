@@ -38,16 +38,21 @@ function ScoreChart({todayKey,todayScore,tasks,habits}: {
     <div className={css.row}>
       <div>
         <h2 className={css.eyebrow}>Overall Progress</h2>
-        <div className={css.score}><strong>{(page ? rangeAverage : todayScore) ?? "—"}</strong><span>{page ? "Range average" : "Today’s score"}</span></div>
+        <div className={css.score}>
+          <strong>{(page ? rangeAverage : todayScore) ?? "—"}</strong>
+          <span>{page ? "Range average" : "Today’s score"}</span>
+          {page > 0 && <button type="button" className={css.chartLatest} onClick={()=>showPage(0)}>Latest</button>}
+        </div>
       </div>
-      <div className={css.filters}>{(Object.keys(periods) as Period[]).map(name=>
-        <button key={name} aria-pressed={name===period} onClick={()=>{choose(name);showPage(0);}}>{name}</button>)}</div>
-    </div>
-    <div className={css.chartNav} role="group" aria-label="Score history navigation">
-      <button type="button" aria-label="Previous range" disabled={dayKey(range.start)<=oldest} onClick={()=>showPage(page+1)}>‹</button>
-      <span className={css.chartRange} data-score-range aria-live="polite">{title}</span>
-      <button type="button" aria-label="Next range" disabled={!page} onClick={()=>showPage(page-1)}>›</button>
-      <button type="button" className={css.chartLatest} disabled={!page} onClick={()=>showPage(0)}>Latest</button>
+      <div className={css.chartControls}>
+        <div className={css.filters}>{(Object.keys(periods) as Period[]).map(name=>
+          <button key={name} aria-pressed={name===period} onClick={()=>{choose(name);showPage(0);}}>{name}</button>)}</div>
+        <div className={css.chartNav} role="group" aria-label="Score history navigation">
+          <button type="button" aria-label="Previous range" disabled={dayKey(range.start)<=oldest} onClick={()=>showPage(page+1)}>←</button>
+          <button type="button" aria-label="Next range" disabled={!page} onClick={()=>showPage(page-1)}>→</button>
+          <span className="sr-only" data-score-range aria-live="polite">{title}</span>
+        </div>
+      </div>
     </div>
     <div className={css.plot} onMouseLeave={()=>select(null)} onBlur={()=>select(null)}>
       {[100,75,50,25,0].map(n=><div key={n} className={css.rule} style={{top:(100-n)+"%"}}><span>{n}</span></div>)}

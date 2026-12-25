@@ -9,6 +9,7 @@ import { useAuth } from "./AuthProvider";
 import css from "./versions.module.css";
 
 const notes: Record<string, string> = {
+  "2.5.7": "Compact Progress chart controls",
   "2.5.6": "Progress history navigation",
   "2.5.5": "Progress layout and goal controls",
   "2.5.4": "Consistent habit deletion",

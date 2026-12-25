@@ -151,13 +151,12 @@
 .squares button[data-state="Not scheduled"]::before,.historyLegend i[data-state="Not scheduled"] { background:transparent; border:1px dashed #8290ae66; }
 @media(min-width:1001px) { .plot { height:clamp(140px,calc(15vh + 28px),212px); } }
 
-.chartNav { display:flex; flex-wrap:wrap; align-items:center; justify-content:center; gap:4px 8px; margin-top:12px; }
-.chartRange { min-width:min(186px,100%); text-align:center; font-size:13px; color:#d5ddf0; font-variant-numeric:tabular-nums; }
-.chartNav button { min-width:38px; min-height:38px; border:1px solid #ffffff1a; border-radius:8px; color:#bccaf0; font-size:20px; cursor:pointer; }
-.chartNav button:hover:not(:disabled) { background:#ffffff0b; }
+.chartControls { display:flex; align-items:center; gap:10px; max-width:100%; }
+.chartNav { display:flex; align-items:center; gap:4px; flex:none; }
+.chartNav button { width:36px; min-height:40px; border:1px solid #ffffff1a; border-radius:8px; color:#bccaf0; font-size:16px; cursor:pointer; }
+.chartNav button:hover:not(:disabled),.chartLatest:hover { background:#ffffff0b; }
 .chartNav button:disabled { opacity:.4; cursor:default; }
-.chartNav .chartLatest { padding:0 10px; font-size:12px; }
-.chartLatest:disabled { visibility:hidden; }
+.chartLatest { padding:5px 8px; border-radius:7px; color:#acc0fa; font-size:12px; cursor:pointer; }
 .calendar { background:none; border:0; border-radius:0; padding-block:6px; justify-items:center; }
 .calendar .history { width:100%; }
 .history > .eyebrow,.historyIdentity { text-align:center; }
@@ -166,7 +165,7 @@
 .history .matrix { justify-content:center; }
 .historyLegend { justify-content:center; }
 @media(max-width:600px) {
-  .chartNav { column-gap:5px; }
-  .chartRange { min-width:0; flex:1; }
-  .chartNav button { min-width:36px; }
+  .chartControls { width:100%; gap:6px; }
+  .chartControls .filters { flex:1; min-width:0; width:auto; flex-wrap:nowrap; }
+  .chartNav button { width:32px; }
 }
