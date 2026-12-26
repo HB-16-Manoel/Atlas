@@ -421,10 +421,16 @@ export function useAtlasData() {
     }
 
     const generation = generationRef.current;
+    const baseline = baselineRef.current;
+    const isCurrent = () => generationRef.current === generation
+      && modeRef.current === "cloud-ready"
+      && baselineRef.current === baseline
+      && !syncingRef.current
+      && snapshotsMatch(baseline, latestRef.current);
 
     try {
       const fresh = await repository.loadSnapshot();
-      if (generationRef.current !== generation || modeRef.current !== "cloud-ready") return;
+      if (!isCurrent()) return;
       const withCarryOver: AtlasSnapshot = {
         ...fresh,
         tasks: applyCarryOver(fresh.tasks),
@@ -434,7 +440,7 @@ export function useAtlasData() {
       setSyncStatus(snapshotsMatch(fresh, withCarryOver) ? "synced" : "syncing");
       setSyncMessage("");
     } catch (error) {
-      if (generationRef.current !== generation) return;
+      if (!isCurrent()) return;
       setSyncStatus("error");
       setSyncMessage(error instanceof Error ? error.message : "Atlas could not refresh cloud data.");
     }

@@ -69,12 +69,24 @@ export function HabitOptions({value,onChange,insideModal=false,actions}:{
   </div>;
 }
 
-function formatPauseDate(date: string) {
-  return new Date(date + "T12:00:00").toLocaleDateString(undefined, {month:"short",day:"numeric",year:"numeric"});
+function formatPauseDate(date: string, today: string) {
+  return new Date(date + "T12:00:00").toLocaleDateString(undefined, {
+    month:"short",day:"numeric",year:date.slice(0,4)===today.slice(0,4) ? undefined : "numeric",
+  });
+}
+
+function ExemptionIcon({kind}:{kind:"skip"|"pause"|"resume"}) {
+  const paths = {skip:"m3 4 6 4-6 4V4Zm9 0v8",pause:"M6 4v8m4-8v8",resume:"m5 3 8 5-8 5V3Z"};
+  return <svg className={css.exemptionIcon} viewBox="0 0 16 16" aria-hidden="true"><path d={paths[kind]}/></svg>;
+}
+
+function focusHabitOptions(id: Habit["id"]) {
+  requestAnimationFrame(()=>document.getElementById("habit-options-"+id)?.focus({preventScroll:true}));
 }
 
 export function HabitSettings({habit,today,update}:{habit:Habit;today:string;update:Update}) {
   const titleId = useId();
+  const pauseId = useId();
   const dialog=useRef<HTMLDialogElement>(null);
   const pauseDate=useRef<HTMLInputElement>(null);
   const [session,setSession]=useState(0);
@@ -87,14 +99,17 @@ export function HabitSettings({habit,today,update}:{habit:Habit;today:string;upd
   const started=habit.createdAt.slice(0,10)<=today;
   const tomorrow=new Date(today+"T12:00:00Z");
   tomorrow.setUTCDate(tomorrow.getUTCDate()+1);
+  const minDate=tomorrow.toISOString().slice(0,10);
+  const canPauseUntil=/^\d{4}-\d{2}-\d{2}$/.test(until) && until>=minDate;
 
   function apply(action: Parameters<typeof changeHabitExemption>[2]) {
     update(current=>({...current,exemptions:changeHabitExemption(current,today,action)}));
     dialog.current?.close();
+    focusHabitOptions(habit.id);
   }
 
   return <>
-    <button type="button" className={css.settings} aria-label={"Options for "+habit.name} title="Habit options"
+    <button type="button" id={"habit-options-"+habit.id} className={css.settings} aria-label={"Options for "+habit.name} title="Habit options"
       onPointerDown={e=>e.stopPropagation()} onClick={()=>{
         setName(habit.name);
         setRule(latestHabitRule(habit,today));
@@ -112,26 +127,34 @@ export function HabitSettings({habit,today,update}:{habit:Habit;today:string;upd
         <div className={css.exemptionActions}>
           <button type="button" disabled={state!=="Skipped" && !habitRequired(habit,today)}
             onClick={()=>apply({kind:state==="Skipped"?"undo":"skip"})}>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 4 6 4-6 4V4Zm9 0v8"/></svg>
+            <ExemptionIcon kind="skip"/>
             {state==="Skipped" ? "Undo skip" : "Skip today"}
           </button>
-          <button type="button" disabled={!started} aria-expanded={state!=="Paused" ? pausing : undefined} onClick={()=>{
+          <button type="button" disabled={!started} aria-controls={state!=="Paused" ? pauseId : undefined} aria-expanded={state!=="Paused" ? pausing : undefined} onClick={()=>{
             if(state==="Paused") apply({kind:"resume"});
             else {
               setPausing(!pausing);
               if(!pausing) requestAnimationFrame(()=>pauseDate.current?.focus());
             }
           }}>
-            <svg viewBox="0 0 16 16" aria-hidden="true"><path d={state==="Paused" ? "m5 3 8 5-8 5V3Z" : "M6 4v8m4-8v8"}/></svg>
+            <ExemptionIcon kind={state==="Paused" ? "resume" : "pause"}/>
             {state==="Paused" ? "Resume habit" : "Pause habit"}
           </button>
         </div>
-        {pausing && <div className={css.pausePanel}>
-          <label className={css.field}>Resume on <input ref={pauseDate} aria-label="Resume on" type="date" min={tomorrow.toISOString().slice(0,10)} value={until}
-            onChange={event=>setUntil(event.target.value)} onKeyDown={event=>{if(event.key==="Enter") event.preventDefault()}}/></label>
-          <button type="button" disabled={!until || until<=today} onClick={()=>apply({kind:"pause",until})}>Pause until date</button>
-          <button type="button" onClick={()=>apply({kind:"pause",until:null})}>Pause indefinitely</button>
-        </div>}
+        <div id={pauseId} className={css.pausePanel} hidden={!pausing}>
+          <div className={css.pauseDateRow}>
+            <label className={css.field}>Resume on <input ref={pauseDate} aria-label="Resume on" type="date" min={minDate} max="9999-12-31" value={until}
+              onChange={event=>setUntil(event.target.value)} onKeyDown={event=>{
+                if(event.key!=="Enter") return;
+                event.preventDefault();
+                if(canPauseUntil && event.currentTarget.checkValidity()) apply({kind:"pause",until});
+              }}/></label>
+            <button type="button" disabled={!canPauseUntil} onClick={()=>{
+              if(pauseDate.current?.checkValidity()) apply({kind:"pause",until});
+            }}>Pause until date</button>
+          </div>
+          <button type="button" className={css.indefinitePause} onClick={()=>apply({kind:"pause",until:null})}>Pause indefinitely</button>
+        </div>
         <HabitOptions key={session} value={rule} onChange={setRule} insideModal/>
         {error && <p role="alert">{error}</p>}
         <footer><button type="button" onClick={()=>dialog.current?.close()}>Cancel</button><button className={css.primary} type="submit">Save options</button></footer>
@@ -144,15 +167,22 @@ export function ExemptHabitRow({habit,date,today,update,onRequestDelete}:{habit:
   const state=habitExemption(habit,date);
   const until=habitPause(habit,date)?.until;
   const action=state==="Paused" ? "Resume" : "Undo";
-  return <div className={css.exemptRow}>
-    <span className={css.statusPill}>{state}</span>
-    <span className={css.exemptName}>{habit.name}</span>
-    {until && <time dateTime={until}>Resumes {formatPauseDate(until)}</time>}
-    {date===today && <button type="button" className={css.restoreHabit} aria-label={action+" "+habit.name}
-      onClick={()=>update(current=>({...current,exemptions:changeHabitExemption(current,today,{kind:state==="Paused"?"resume":"undo"})}))}>{action}</button>}
-    <HabitSettings habit={habit} today={today} update={update}/>
-    <span className={css.exemptSpacer} aria-hidden="true"/>
-    <HabitDeleteButton name={habit.name} onClick={onRequestDelete}/>
+  return <div className={css.exemptRow} data-exemption={state}>
+    <span className={css.statusPill}><ExemptionIcon kind={state==="Paused" ? "pause" : "skip"}/>{state}</span>
+    <div className={css.exemptDetails}>
+      <span className={css.exemptName} title={habit.name}>{habit.name}</span>
+      {until && <time dateTime={until}>{until<=today ? "Ended" : "Resumes"} {formatPauseDate(until,today)}</time>}
+    </div>
+    <div className={css.exemptActions}>
+      {date===today && <button type="button" className={css.restoreHabit} aria-label={action+" "+habit.name}
+        onClick={()=>{
+          update(current=>({...current,exemptions:changeHabitExemption(current,today,{kind:state==="Paused"?"resume":"undo"})}));
+          focusHabitOptions(habit.id);
+        }}>{action}</button>}
+      <HabitSettings habit={habit} today={today} update={update}/>
+      <span className={css.exemptSpacer} aria-hidden="true"/>
+      <HabitDeleteButton name={habit.name} onClick={onRequestDelete}/>
+    </div>
   </div>;
 }
 

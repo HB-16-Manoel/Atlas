@@ -21,7 +21,7 @@
 .dialog::backdrop { background:#070a12aa; }
 .dialog header,.dialog footer { display:flex; align-items:center; gap:16px; justify-content:space-between; }
 .dialog header { margin-bottom:12px; }.dialog h2 { font-size:17px; font-weight:600; overflow-wrap:anywhere; }.dialog header button { font-size:22px; cursor:pointer; }
-.dialog footer { justify-content:flex-end; margin-top:24px; }
+.dialog footer { justify-content:flex-end; margin-top:12px; }
 .amountHabit { border:1px solid #ffffff1a; border-radius:16px; background:#ffffff08; color:#e7ebfa; min-width:0; }
 .row { display:flex; align-items:center; padding:8px 12px; gap:4px; }
 .name { flex:1; min-width:0; overflow-wrap:anywhere; font-size:14px; }.name small { display:block; font-size:11px; color:#9aa7c7; margin-top:3px; }
@@ -53,7 +53,7 @@
 .amountHabit[data-progress=target] circle+circle { stroke:#c4d2ff; }
 .logger { gap:9px; padding:10px 16px; }
 .entries li { padding:5px 0; }
-.dialog footer { position:sticky; bottom:-24px; padding:10px 0; background:#141824; }
+.dialog footer { position:sticky; bottom:-24px; padding:4px 0 0; background:#141824; }
 
 .optionBar,.repeat,.formActions { display:flex; align-items:center; gap:8px; }
 .optionBar { flex-wrap:wrap; gap:8px 20px; }
@@ -93,21 +93,38 @@
 @media (max-width:767px) { .amountHabit .rowDelete { display:grid; opacity:1; min-height:36px; width:36px; } }
 .dialog .field { max-width:none; }
 .exemptionActions { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; }
-.exemptionActions button,.pausePanel button,.restoreHabit { min-height:36px; border:1px solid #ffffff20; border-radius:8px; background:#ffffff06; color:#d5def6; font-size:12px; padding:6px 10px; cursor:pointer; }
+.exemptionActions button,.pausePanel button { min-height:36px; border:1px solid #ffffff20; border-radius:8px; background:#ffffff06; color:#d5def6; font-size:12px; padding:6px 10px; cursor:pointer; }
 .exemptionActions button { display:flex; align-items:center; justify-content:center; gap:8px; min-height:39px; }
-.exemptionActions svg { width:16px; height:16px; fill:none; stroke:#a8b8e4; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
+.exemptionIcon { width:16px; height:16px; flex:none; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
 .exemptionActions button:disabled,.pausePanel button:disabled { opacity:.45; cursor:default; }
-.exemptionActions button:hover:not(:disabled),.exemptionActions button[aria-expanded=true],.pausePanel button:hover:not(:disabled),.restoreHabit:hover { background:#5b7cff16; border-color:#5b7cff65; color:#eef2ff; }
-.pausePanel { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:10px; padding:12px; border:1px solid #ffffff16; border-radius:10px; background:#0f121966; color-scheme:dark; }
-.pausePanel .field { grid-column:1/-1; margin:0; }
+.exemptionActions button:hover:not(:disabled),.exemptionActions button[aria-expanded=true],.pausePanel button:hover:not(:disabled) { background:#5b7cff16; border-color:#5b7cff65; color:#eef2ff; }
+.pausePanel { margin-top:8px; padding:10px 12px; border:1px solid #ffffff16; border-radius:10px; background:#0f121966; color-scheme:dark; }
+.pausePanel[hidden] { display:none; }
+.pauseDateRow { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:end; }
+.pauseDateRow .field { margin:0; gap:4px; }
+.pauseDateRow input { min-height:36px; padding-block:6px; }
+.pausePanel .indefinitePause { margin-top:6px; min-height:30px; padding:4px 0; border:0; color:#b3bed8; background:none; }
+.pausePanel .indefinitePause:hover { background:none; color:#eef2ff; text-decoration:underline; text-underline-offset:3px; }
 .repeatSettings { display:grid; gap:8px; }
-.exemptRow { display:flex; align-items:center; gap:10px; min-height:64px; padding:8px 16px; border:1px solid #ffffff12; border-radius:16px; background:#ffffff03; color:#b3bace; }
-.exemptName { flex:1; min-width:0; overflow-wrap:anywhere; font-size:14px; }
-.statusPill { flex:none; min-width:51px; text-align:center; background:#262c3b; color:#c0c9df; border-radius:5px; padding:3px 6px; font-size:11px; }
-.exemptRow time { color:#a0abc3; flex:none; font-size:12px; }
-.restoreHabit { min-width:66px; }
+.exemptRow { display:flex; align-items:center; gap:12px; min-height:66px; padding:8px 16px; border:1px solid #ffffff12; border-radius:16px; background:#ffffff03; }
+.statusPill { display:inline-flex; align-items:center; justify-content:center; flex:none; gap:4px; width:74px; padding:2px 7px; border:1px solid #ffffff12; border-radius:999px; background:#ffffff06; color:#b7bfd1; font-size:11px; }
+.statusPill svg { width:13px; height:13px; }
+.exemptDetails { display:flex; align-items:center; justify-content:space-between; flex:1; min-width:0; gap:12px; }
+.exemptName { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:14px; color:#aeb6c8; }
+.exemptDetails time { color:#9ca8bd; flex:none; font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.exemptActions { display:flex; align-items:center; gap:16px; flex:none; }
+.restoreHabit { min-width:53px; min-height:28px; padding:3px 6px; border-radius:6px; color:#b4bfd8; font-size:12px; cursor:pointer; }
+.restoreHabit:hover { background:#ffffff0b; color:#eef2ff; }
 .exemptSpacer { width:6px; flex:none; }
 .exemptRow:hover .rowDelete { opacity:1; }
-@media (max-width:767px) { .exemptSpacer { display:none; } .exemptRow .rowDelete { display:grid; opacity:1; width:36px; height:36px; } }
-.exemptRow button:focus-visible { outline:2px solid #8da6ff; outline-offset:2px; }
-@media(max-width:480px) { .exemptRow { flex-wrap:wrap; gap:5px; } .exemptRow time { white-space:normal; flex:0 1 auto; } }
+.exemptRow button:focus-visible,.pausePanel input:focus-visible { outline:2px solid #8da6ff; outline-offset:2px; }
+@media (max-width:767px) {
+  .exemptRow { gap:8px; padding-inline:14px; }
+  .exemptDetails { align-items:flex-start; flex-direction:column; gap:2px; }
+  .exemptName { max-width:100%; }
+  .exemptDetails time { white-space:normal; }
+  .exemptActions { gap:4px; }
+  .restoreHabit { min-height:36px; }
+  .exemptSpacer { display:none; }
+  .exemptRow .rowDelete { display:grid; opacity:1; width:36px; height:36px; }
+}

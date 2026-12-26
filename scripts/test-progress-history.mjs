@@ -131,3 +131,22 @@ assert.equal(amountOnDate(pausedWater,key(0)),2600);
 assert.deepEqual(scoreForDate(key(0),0,1,[pausedWater]),{score:0,hydrationBonus:0});
 assert.equal(habitCompleted(withAction(pausedWater,key(0),{kind:"resume"}),key(0)),true);
 console.log("PASS: exempt scoring, independent skips, local resumption boundaries, historical streaks, rest days and hydration");
+
+// A same-day resume can reveal an independent skip; an off-day resumption
+// releases the pause without creating an unexpected check-in.
+const doubleExemption=withAction(skipped,key(0),{kind:"pause",until:null});
+assert.equal(habitRequired(withAction(doubleExemption,key(0),{kind:"resume"}),key(0)),false);
+assert.equal(habitCompleted(withAction(withAction(doubleExemption,key(0),{kind:"resume"}),key(0),{kind:"undo"}),key(0)),true);
+const limited = {
+  ...sample,
+  createdAt:"2026-12-01",
+  trackingRules:[{ effectiveFrom:"2026-12-01",targetMl:null,repeatDays:[4],quickAmounts:[] }],
+  completedDates:["2026-12-24","2027-01-07"],
+};
+const holidayPause=withAction(limited,"2026-12-31",{kind:"pause",until:"2027-01-01"});
+assert.equal(habitRequired(holidayPause,"2026-12-31"),false);
+assert.equal(habitRequired(holidayPause,"2027-01-01"),false);
+assert.equal(habitRequired(holidayPause,"2027-01-07"),true);
+assert.equal(habitWindow(limited.createdAt,"2027-01-07",limited.completedDates,0,10,holidayPause).streak,2);
+assert.equal(habitCompleted(holidayPause,"2026-12-24"),true);
+console.log("PASS: overlapping exemptions, resumption on an off-day, year rollover and historical completion");

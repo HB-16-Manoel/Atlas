@@ -72,6 +72,7 @@ const tables = {
 };
 let failSave = false;
 const requests = [];
+let holdHabitRefresh;
 const matches = (row, params) =>
   [...params].every(([key, filter]) => {
     if (filter.startsWith("eq.")) return String(row[key]) === filter.slice(3);
@@ -158,7 +159,14 @@ const server = createServer(async (req, res) => {
     }
     tables[name] = tables[name].filter((row) => !rows.includes(row));
   }
-  res.end(JSON.stringify(rows));
+  const payload=JSON.stringify(rows);
+  if(name==="habits" && req.method==="GET" && holdHabitRefresh) {
+    const hold=holdHabitRefresh;
+    holdHabitRefresh=undefined;
+    hold.started();
+    await hold.release;
+  }
+  res.end(payload);
 });
 await new Promise((resolve) => server.listen(3011, "127.0.0.1", resolve));
 const env = {
@@ -823,6 +831,31 @@ try {
   await routines.selectOption(secondHabit);
   const article = page.getByRole("article", {name:"Edited milestone outcome"});
   await calendar.getByRole("button",{name:today+" · Not checked",exact:true}).waitFor();
+  // Compare both exempt states in the real Progress grid without changing the
+  // main chart fixture or leaving the temporary data in the test store.
+  const secondIndex=tables.habits.findIndex(row=>row.id===secondHabit);
+  const originalRoutine=tables.habits[secondIndex];
+  const gridTab=await context.newPage();
+  try {
+    tables.habits[secondIndex]={...originalRoutine,started_on:yesterday,
+      exemptions:{skipped:[today],pauses:[{from:yesterday,until:today}]}};
+    await gridTab.goto(origin);
+    await gridTab.getByRole("button",{name:"Progress",exact:true}).click();
+    await gridTab.getByRole("combobox",{name:"Linked habit",exact:true}).selectOption(secondHabit);
+    const exemptHistory=gridTab.getByRole("region",{name:"Habit history"});
+    const skippedCell=exemptHistory.getByRole("button",{name:today+" · Skipped",exact:true});
+    const pausedCell=exemptHistory.getByRole("button",{name:yesterday+" · Paused",exact:true});
+    assert.equal(await skippedCell.getAttribute("data-state"),"Exempt");
+    assert.equal(await pausedCell.getAttribute("data-state"),"Exempt");
+    await skippedCell.focus();
+    await exemptHistory.getByText(today+" · Skipped",{exact:true}).waitFor();
+    if(process.env.ATLAS_TEST_SCREENSHOTS) await exemptHistory.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-exempt-history.png"});
+  } finally {
+    tables.habits[secondIndex]=originalRoutine;
+    await gridTab.close();
+    await page.bringToFront();
+  }
+
   const percent = await article.getByRole("progressbar").getAttribute("aria-valuenow");
   await article.getByRole("checkbox",{name:/Second routine/}).check();
   await calendar.getByRole("button",{name:today+" · Checked",exact:true}).waitFor();
@@ -1077,9 +1110,26 @@ try {
   await optionsFor("Existing habit");
   await options.getByRole("button",{name:"Pause habit",exact:true}).waitFor();
   if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-exemption-options.png"});
-  await skip.click();
-  await options.waitFor({state:"hidden"});
-  await waitForChange(()=>rootHabit.exemptions?.skipped.includes(today));
+  let releaseRefresh;
+  let startRefresh;
+  const refreshStarted=new Promise(resolve=>{startRefresh=resolve});
+  const refreshReleased=new Promise(resolve=>{releaseRefresh=resolve});
+  holdHabitRefresh={started:startRefresh,release:refreshReleased};
+  const oldResponse=page.waitForResponse(response=>response.url().includes("/rest/v1/habits?") &&
+    response.request().method()==="GET");
+  try {
+    await page.evaluate(()=>window.dispatchEvent(new Event("focus")));
+    await Promise.race([refreshStarted,pause(5000).then(()=>{throw Error("The delayed habit refresh did not start")})]);
+    await skip.click();
+    await options.waitFor({state:"hidden"});
+    await waitForChange(()=>rootHabit.exemptions?.skipped.includes(today));
+  } finally {
+    holdHabitRefresh=undefined;
+    releaseRefresh();
+  }
+  await oldResponse;
+  await page.waitForTimeout(300);
+  await page.getByRole("button",{name:"Undo Existing habit",exact:true}).waitFor();
   assert(existingCompletion());
   assert.deepEqual(await page.getByRole("button",{name:/^Options for (Existing habit|Read a page|Water test)$/}).evaluateAll(nodes=>nodes.map(node=>node.getAttribute("aria-label"))),
     ["Options for Read a page","Options for Water test","Options for Existing habit"]);
@@ -1113,7 +1163,29 @@ try {
   await optionsFor("Existing habit");
   await skip.click();
   await waitForChange(()=>rootHabit.exemptions?.skipped.includes(today));
+  const row=page.locator('[data-exemption="Skipped"]');
+  const radius=await row.getByText("Skipped",{exact:true}).evaluate(element=>getComputedStyle(element).borderRadius);
+  assert.equal(radius,"999px");
+  const regularDots=page.getByRole("button",{name:"Options for Read a page",exact:true});
+  const exemptDots=page.getByRole("button",{name:"Options for Existing habit",exact:true});
+  assert(Math.abs((await regularDots.boundingBox()).x-(await exemptDots.boundingBox()).x)<=1);
+  assert(Math.abs((await row.boundingBox()).height-(await regularDots.locator("..").boundingBox()).height)<=1);
+  await page.waitForTimeout(550);
   if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-exempt-list.png",fullPage:true});
+  const dueTasks=tables.tasks.filter(task=>!task.deleted_at && task.task_date===today);
+  const dueHabits=tables.habits.filter(habit=>!habit.deleted_at && habit.started_on<=today &&
+    habit.id!==rootHabit.id && habit.id!==savedWater.id);
+  const done=dueTasks.filter(task=>task.completed_at).length+dueHabits.filter(habit=>
+    tables.habit_completions.some(entry=>entry.habit_id===habit.id && !entry.deleted_at && entry.completion_date===today)).length;
+  const planned=dueTasks.length+dueHabits.length;
+  const expectedScore=Math.round(100*done/planned);
+  const remaining=planned-done;
+  await page.getByText("Day Overview",{exact:true}).locator("..").getByText(String(expectedScore),{exact:true}).first().waitFor();
+  await page.getByRole("button",{name:"Home",exact:true}).click();
+  await page.getByRole("heading",{name:remaining===1?"1 item remaining":remaining+" items remaining",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Progress",exact:true}).click();
+  await page.getByRole("button",{name:today+" · Daily Score "+expectedScore+"/100",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
   await resume.click();
   await waitForChange(()=>savedWater.exemptions.pauses.length===0);
   await water.getByText("1.95 / 2.6 L",{exact:true}).waitFor();
@@ -1126,10 +1198,15 @@ try {
   await optionsFor("Existing habit");
   await options.getByRole("button",{name:"Pause habit",exact:true}).click();
   await options.getByLabel("Resume on",{exact:true}).fill(resumeDate);
-  await options.getByRole("button",{name:"Pause until date"}).click();
+  await options.getByLabel("Resume on",{exact:true}).press("Enter");
   await waitForChange(()=>rootHabit.exemptions.pauses[0]?.until===resumeDate);
   await page.getByRole("button",{name:"Resume Existing habit",exact:true}).waitFor();
-  assert.equal(await page.locator('time[datetime="'+resumeDate+'"]').count(),1);
+  const pausedDate=page.locator('time[datetime="'+resumeDate+'"]');
+  await pausedDate.waitFor();
+  const expectedDate=new Date(resumeDate+"T12:00:00").toLocaleDateString(undefined,{
+    month:"short",day:"numeric",year:resumeDate.slice(0,4)===today.slice(0,4)?undefined:"numeric",
+  });
+  assert.equal(await pausedDate.innerText(),"Resumes "+expectedDate);
   const futureContext=await browser.newContext({storageState:await context.storageState()});
   const futureTab=await futureContext.newPage();
   await futureTab.clock.setFixedTime(new Date(resumeDate+"T12:00:00"));
@@ -1152,6 +1229,30 @@ try {
   await page.getByRole("button",{name:"Delete",exact:true}).filter({visible:true}).click();
   await waitForChange(()=>tables.habits.find(h=>h.name==="Read a page").deleted_at);
   await page.getByRole("button",{name:"Options for Read a page",exact:true}).waitFor({state:"hidden"});
+  const longName="A deliberate habit name with enough words to exercise the paused row in a narrow Planning column";
+  await optionsFor("Existing habit");
+  await options.getByRole("textbox",{name:"Habit name",exact:true}).fill(longName);
+  await options.getByRole("button",{name:"Save options",exact:true}).click();
+  await waitForChange(()=>rootHabit.name===longName);
+  await optionsFor(longName);
+  await options.getByRole("button",{name:"Pause habit",exact:true}).click();
+  const nextYear=(Number(today.slice(0,4))+1)+"-01-03";
+  await options.getByLabel("Resume on",{exact:true}).fill(nextYear);
+  await options.getByRole("button",{name:"Pause until date"}).click();
+  await waitForChange(()=>rootHabit.exemptions.pauses[0]?.until===nextYear);
+  await page.setViewportSize({width:1024,height:690});
+  const longRow=page.locator('[data-exemption="Paused"]').filter({hasText:longName});
+  assert.equal(await longRow.locator("time").getAttribute("datetime"),nextYear);
+  assert.match(await longRow.locator("time").innerText(),new RegExp(nextYear.slice(0,4)));
+  assert(await longRow.evaluate(element=>element.scrollWidth<=element.clientWidth));
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await longRow.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-exempt-long-name.png"});
+  await page.getByRole("button",{name:"Resume "+longName,exact:true}).click();
+  await waitForChange(()=>rootHabit.exemptions.pauses.length===0);
+  await optionsFor(longName);
+  await options.getByRole("textbox",{name:"Habit name",exact:true}).fill("Existing habit");
+  await options.getByRole("button",{name:"Save options",exact:true}).click();
+  await waitForChange(()=>rootHabit.name==="Existing habit");
+  await page.setViewportSize({width:1440,height:900});
   console.log("PASS: habit skip/undo, completion preservation, ordering, two-tab sync, hydration pause/manual resume, future automatic resume, and delete confirmation/cancellation");
 
   // Existing historical habit fixture: corrections stay on the selected calendar date.
