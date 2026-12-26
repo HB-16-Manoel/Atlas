@@ -1,5 +1,5 @@
 "use client";
-import { habitRequired, habitExemption, habitCompleted as isHabitCompleted, ruleForDate, amountOnDate, formatAmount } from "../lib/habitTracking";
+import { habitRequired, habitExemption, habitCompleted as isHabitCompleted, ruleForDate, amountOnDate, habitTarget, formatHabitProgress } from "../lib/habitTracking";
 
 
 import { useRef, useState } from "react";
@@ -175,11 +175,12 @@ function AccountGoals({
               </label>),
               ...routines.map(h=>{
                 const scheduled = habitRequired(h,today);
-                const target = ruleForDate(h,today).targetMl;
+                const rule = ruleForDate(h,today);
+                const target = habitTarget(rule);
                 if (!scheduled || target!==null) {
                   return <div key={h.cloudId} className={css.activityStatus}>
                     <span>{h.name}</span>
-                    <small>{!scheduled ? (habitExemption(h,today) ?? "Not scheduled today") : `${formatAmount(amountOnDate(h,today))} / ${formatAmount(target!)} · Log in Planning`}</small>
+                    <small>{!scheduled ? (habitExemption(h,today) ?? "Not scheduled today") : `${formatHabitProgress(amountOnDate(h,today),rule)} · Log in Planning`}</small>
                   </div>;
                 }
                 return <label key={h.cloudId}>

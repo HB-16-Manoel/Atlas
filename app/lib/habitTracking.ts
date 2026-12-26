@@ -1,11 +1,13 @@
 export type HabitRule = {
   effectiveFrom: string;
   targetMl: number | null;
+  counter?: { target: number; unit: string };
   hydrationBonus?: boolean;
   repeatDays: number[];
   quickAmounts: { label: string; amountMl: number }[];
 };
 
+// The persisted amountMl field also stores generic quantities; the dated rule defines the unit.
 export type DrinkEntry = {
   id: string;
   date: string;
@@ -93,16 +95,42 @@ export function completionThreshold(targetMl: number) {
   return Math.min(targetMl, Math.max(50, Math.round(targetMl * 0.85 / 50) * 50));
 }
 
+export function habitTarget(rule: HabitRule) {
+  return rule.targetMl ?? rule.counter?.target ?? null;
+}
+
+export function validTrackedAmount(amount: number, hydration: boolean) {
+  return Number.isFinite(amount) && amount >= (hydration ? 1 : 0.001) && amount <= 100000
+    && (hydration ? Number.isInteger(amount) : Number(amount.toFixed(3)) === amount);
+}
+
+export function formatTrackedAmount(amount: number, rule: HabitRule) {
+  if (rule.targetMl !== null) return formatAmount(amount);
+  const number=amount.toLocaleString("en-US",{maximumFractionDigits:3});
+  const unit=rule.counter?.unit.trim();
+  return unit ? number + " " + unit : number;
+}
+
+export function formatHabitProgress(total: number, rule: HabitRule) {
+  const target=habitTarget(rule) ?? 0;
+  if (rule.targetMl !== null) {
+    const divisor=target>=1000 ? 1000 : 1;
+    return `${Number((total/divisor).toFixed(3))} / ${Number((target/divisor).toFixed(3))} ${divisor===1000 ? "L" : "mL"}`;
+  }
+  return `${total.toLocaleString("en-US",{maximumFractionDigits:3})} / ${formatTrackedAmount(target,rule)}`;
+}
+
 export function amountOnDate(habit: TrackedHabit, date: string) {
   return (habit.drinks ?? []).filter(entry => entry.date === date)
-    .reduce((total, entry) => total + entry.amountMl, 0);
+    .reduce((total, entry) => total + Math.round(entry.amountMl * 1000), 0) / 1000;
 }
 
 export function habitCompleted(habit: TrackedHabit, date: string) {
   if (!habitRequired(habit, date)) return false;
-  const { targetMl } = ruleForDate(habit, date);
-  return targetMl === null ? habit.completedDates.includes(date)
-    : amountOnDate(habit, date) >= completionThreshold(targetMl);
+  const rule=ruleForDate(habit,date);
+  const target=habitTarget(rule);
+  return target === null ? habit.completedDates.includes(date)
+    : amountOnDate(habit,date) >= (rule.targetMl === null ? target : completionThreshold(target));
 }
 
 export function formatAmount(amountMl: number) {
@@ -114,7 +142,8 @@ export const defaultHabitRule = (): HabitRule => ({ effectiveFrom: "", targetMl:
 export function validHabitRule(rule: HabitRule) {
   return rule.repeatDays.length > 0 && rule.repeatDays.every(d=>Number.isInteger(d)&&d>=0&&d<=6)
     && (rule.targetMl===null || (Number.isInteger(rule.targetMl)&&rule.targetMl>=100&&rule.targetMl<=100000))
-    && rule.quickAmounts.length<=8 && rule.quickAmounts.every(q=>Number.isInteger(q.amountMl)&&q.amountMl>0&&q.amountMl<=100000&&q.label.length<=40);
+    && (!rule.counter || (rule.targetMl===null && validTrackedAmount(rule.counter.target,false) && rule.counter.unit.length<=24))
+    && rule.quickAmounts.length<=8 && rule.quickAmounts.every(q=>validTrackedAmount(q.amountMl,!rule.counter)&&q.label.length<=40);
 }
 // Calendar rules take effect tomorrow; historical targets and schedules remain intact.
 export function editHabitRule(habit: TrackedHabit, rule: HabitRule, today: string): HabitRule[] {

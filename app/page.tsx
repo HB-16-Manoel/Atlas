@@ -1,5 +1,5 @@
 "use client";
-import { habitRequired, ruleForDate } from "./lib/habitTracking";
+import { habitTarget, habitRequired, ruleForDate } from "./lib/habitTracking";
 
 
 import {
@@ -555,7 +555,7 @@ export default function AtlasApp() {
             "Progress" && (
             <Progress
               toggleTask={id => setTasks(items => items.map(t => t.id === id ? {...t, completed: !t.completed} : t))}
-              toggleHabit={(id,date) => setHabits(items => items.map(h => h.id !== id || !habitRequired(h,date) || ruleForDate(h,date).targetMl!==null ? h : {
+              toggleHabit={(id,date) => setHabits(items => items.map(h => h.id !== id || !habitRequired(h,date) || habitTarget(ruleForDate(h,date))!==null ? h : {
                 ...h, completedDates: h.completedDates.includes(date)
                   ? h.completedDates.filter(d => d !== date) : [...h.completedDates,date],
               }))}

@@ -150,3 +150,19 @@ assert.equal(habitRequired(holidayPause,"2027-01-07"),true);
 assert.equal(habitWindow(limited.createdAt,"2027-01-07",limited.completedDates,0,10,holidayPause).streak,2);
 assert.equal(habitCompleted(holidayPause,"2026-12-24"),true);
 console.log("PASS: overlapping exemptions, resumption on an off-day, year rollover and historical completion");
+
+const pages={...sample,trackingRules:[
+  {effectiveFrom:key(2),targetMl:null,counter:{target:0.3,unit:"pages"},repeatDays:[0,1,2,3,4,5,6],quickAmounts:[]},
+  {effectiveFrom:key(0),targetMl:null,counter:{target:1,unit:"pages"},repeatDays:[0,1,2,3,4,5,6],quickAmounts:[]},
+],drinks:[
+  {id:"a",date:key(1),amountMl:0.1,recordedAt:key(1)+"T12:00:00Z"},
+  {id:"b",date:key(1),amountMl:0.2,recordedAt:key(1)+"T12:01:00Z"},
+  {id:"c",date:key(0),amountMl:0.5,recordedAt:key(0)+"T12:01:00Z"},
+]};
+assert.equal(habitCompleted(pages,key(1)),true);
+assert.equal(habitCompleted(pages,key(0)),false);
+assert.deepEqual(scoreForDate(key(1),0,1,[pages]),{score:50,hydrationBonus:0});
+assert.deepEqual(scoreForDate(key(0),1,1,[pages]),{score:50,hydrationBonus:0});
+assert.deepEqual(scoreForDate(key(0),1,1,[withAction(pages,key(0),{kind:"skip"})]),{score:100,hydrationBonus:0});
+assert.equal(habitCompleted(withAction(pages,key(1),{kind:"pause",until:key(0)}),key(1)),false);
+console.log("PASS: fractional counter targets, historical rules, daily quantities, scoring and exemptions");

@@ -11,7 +11,7 @@ import {
 } from "react";
 
 import { HabitOptions, HabitSettings, AmountHabitRow, ExemptHabitRow, HabitDeleteButton } from "./HabitTrackingControls";
-import { defaultHabitRule, validHabitRule, habitRequired, habitExemption, habitScheduled, habitCompleted, ruleForDate, type HabitRule, type DrinkEntry, type HabitExemptions } from "../lib/habitTracking";
+import { habitTarget, defaultHabitRule, validHabitRule, habitRequired, habitExemption, habitScheduled, habitCompleted, ruleForDate, type HabitRule, type DrinkEntry, type HabitExemptions } from "../lib/habitTracking";
 
 import { startOfCalendarWeek as startOfWeek } from "../lib/calendarWeek";
 import { useLocalDay } from "../hooks/useLocalDay";
@@ -1597,7 +1597,7 @@ export default function Planning({
         return;
       }
 
-      if (!validHabitRule(habitOptions)) { setHabitOptionsError("Choose at least one day and use positive whole mL amounts (target 100–100,000 mL)."); return; }
+      if (!validHabitRule(habitOptions)) { setHabitOptionsError("Choose at least one day and enter valid target and quick amounts."); return; }
       setHabitOptionsError("");
       const highestOrder =
         habits.length >
@@ -1670,7 +1670,7 @@ export default function Planning({
       }
 
       const candidate = habits.find(h=>h.id===id);
-      if (selectedDateKey > formatDateKey(new Date()) || !candidate || !habitRequired(candidate, selectedDateKey) || ruleForDate(candidate, selectedDateKey).targetMl!==null) return;
+      if (selectedDateKey > formatDateKey(new Date()) || !candidate || !habitRequired(candidate, selectedDateKey) || habitTarget(ruleForDate(candidate, selectedDateKey))!==null) return;
       setHabits(
         (
           current
@@ -6513,7 +6513,7 @@ export default function Planning({
                         onRequestDelete={!selectedDateIsPast ? ()=>askToDeleteHabit(habit.id) : undefined}/>;
                     }
 
-                    if (ruleForDate(habit, selectedDateKey).targetMl !== null && !habitReorderMode && !confirmingDelete) {
+                    if (habitTarget(ruleForDate(habit, selectedDateKey)) !== null && !habitReorderMode && !confirmingDelete) {
                       return <AmountHabitRow alignPlanning key={`${habit.id}:${selectedDateKey}`} habit={habit} date={selectedDateKey} today={formatDateKey(today)}
                         update={change=>setHabits(current=>current.map(h=>h.id===habit.id?change(h):h))}
                         onRequestDelete={!selectedDateIsPast ? ()=>askToDeleteHabit(habit.id) : undefined}/>;
@@ -6730,7 +6730,7 @@ export default function Planning({
                                 )
                               }
 
-                              disabled={habitReorderMode || isFutureHabitDate || !habitRequired(habit, selectedDateKey) || ruleForDate(habit, selectedDateKey).targetMl !== null}
+                              disabled={habitReorderMode || isFutureHabitDate || !habitRequired(habit, selectedDateKey) || habitTarget(ruleForDate(habit, selectedDateKey)) !== null}
 
                               aria-label={
                                 completed

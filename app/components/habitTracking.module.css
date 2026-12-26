@@ -100,11 +100,9 @@
 .exemptionActions button:hover:not(:disabled),.exemptionActions button[aria-expanded=true],.pausePanel button:hover:not(:disabled) { background:#5b7cff16; border-color:#5b7cff65; color:#eef2ff; }
 .pausePanel { margin-top:8px; padding:10px 12px; border:1px solid #ffffff16; border-radius:10px; background:#0f121966; color-scheme:dark; }
 .pausePanel[hidden] { display:none; }
-.pauseDateRow { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; align-items:end; }
 .pauseDateRow .field { margin:0; gap:4px; }
 .pauseDateRow input { min-height:36px; padding-block:6px; }
-.pausePanel .indefinitePause { margin-top:6px; min-height:30px; padding:4px 0; border:0; color:#b3bed8; background:none; }
-.pausePanel .indefinitePause:hover { background:none; color:#eef2ff; text-decoration:underline; text-underline-offset:3px; }
+.pauseButtons { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-top:8px; }
 .repeatSettings { display:grid; gap:8px; }
 .exemptRow { display:flex; align-items:center; gap:12px; min-height:66px; padding:8px 16px; border:1px solid #ffffff12; border-radius:16px; background:#ffffff03; }
 .statusPill { display:inline-flex; align-items:center; justify-content:center; flex:none; gap:4px; width:74px; padding:2px 7px; border:1px solid #ffffff12; border-radius:999px; background:#ffffff06; color:#b7bfd1; font-size:11px; }
@@ -113,7 +111,7 @@
 .exemptName { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:14px; color:#aeb6c8; }
 .exemptDetails time { color:#9ca8bd; flex:none; font-size:12px; white-space:nowrap; font-variant-numeric:tabular-nums; }
 .exemptActions { display:flex; align-items:center; gap:16px; flex:none; }
-.restoreHabit { min-width:53px; min-height:28px; padding:3px 6px; border-radius:6px; color:#b4bfd8; font-size:12px; cursor:pointer; }
+.restoreHabit { display:grid; place-items:center; width:30px; height:30px; padding:0; border-radius:6px; color:#b4bfd8; font-size:12px; cursor:pointer; }
 .restoreHabit:hover { background:#ffffff0b; color:#eef2ff; }
 .exemptSpacer { width:6px; flex:none; }
 .exemptRow:hover .rowDelete { opacity:1; }
@@ -128,3 +126,33 @@
   .exemptSpacer { display:none; }
   .exemptRow .rowDelete { display:grid; opacity:1; width:36px; height:36px; }
 }
+
+.counterModes { display:flex; flex-wrap:wrap; align-items:center; gap:10px; }
+.counterToggle { width:auto; gap:9px; }
+.preset { display:inline-flex; align-items:center; gap:6px; min-height:31px; border:1px solid #ffffff20; border-radius:8px; padding:4px 9px; position:relative; margin-left:9px; color:#b5c1dc; cursor:pointer; }
+.preset::before { content:""; position:absolute; left:-11px; top:5px; bottom:5px; width:1px; background:#ffffff20; }
+.preset:hover,.preset[aria-pressed=true] { border-color:#5b7cff65; background:#5b7cff17; color:#d5dfff; }
+.counterFields { display:grid; grid-template-columns:minmax(0,130px) minmax(0,158px); gap:8px; }
+.counterFields .field { display:block; margin:0; }
+.counterFields .field input { display:block; margin-top:5px; }
+.optional { color:#929bb4; font-size:11px; }
+.quickEdit[data-hydration=false] { grid-template-columns:minmax(0,1fr) 85px 28px; }
+.amountHabit .name > span { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.amountHabit .total { max-width:min(28%,190px); overflow:hidden; text-overflow:ellipsis; }
+@media (min-width:768px) {
+  .amountHabit .name { min-width:min(24%,140px); }
+  .amountHabit .shortcuts { max-width:32%; }
+}
+@media (max-width:767px) {
+  .amountHabit .row { display:grid; grid-template-columns:20px minmax(0,1fr) auto 36px; gap:4px 8px; }
+  .amountHabit .ring { grid-area:1 / 1; margin:0; }
+  .amountHabit .name { grid-area:1 / 2 / 2 / 4; }
+  .amountHabit .settings { grid-area:1 / 4; justify-self:center; }
+  .amountHabit .total { grid-area:2 / 2; max-width:100%; }
+  .amountHabit .logAction { grid-area:2 / 3; }
+  .amountHabit .rowDelete { grid-area:2 / 4; }
+  .amountHabit .statusDot { display:none; }
+  .amountHabit .shortcuts { grid-area:3 / 2 / 4 / -1; margin:0; padding-inline:0; }
+}
+
+.fields .quickEdit { max-width:390px; }

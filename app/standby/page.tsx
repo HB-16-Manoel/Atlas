@@ -1,6 +1,6 @@
 "use client";
 import { AmountHabitRow } from "../components/HabitTrackingControls";
-import { habitRequired, habitCompleted as isHabitCompleted, ruleForDate } from "../lib/habitTracking";
+import { habitTarget, habitRequired, habitCompleted as isHabitCompleted, ruleForDate } from "../lib/habitTracking";
 
 
 import Link from "next/link";
@@ -619,7 +619,7 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
                 <span className={styles.muted}>{habits.filter((habit) => isHabitCompleted(habit, todayKey)).length} / {habits.length} complete</span>
               </div><div className={styles.habitGrid}>
               {habits.length === 0 && <p className={styles.muted}>No active habits.</p>}
-              {habits.map((habit) => ruleForDate(habit,todayKey).targetMl!==null ? <AmountHabitRow key={`${habit.id}:${todayKey}`} habit={habit} date={todayKey} today={todayKey}
+              {habits.map((habit) => habitTarget(ruleForDate(habit,todayKey))!==null ? <AmountHabitRow key={`${habit.id}:${todayKey}`} habit={habit} date={todayKey} today={todayKey}
                 update={change=>data.setHabits(items=>items.map(h=>h.id===habit.id?change(h):h))}/> : <label key={habit.id} className={styles.check}>
                 <input type="checkbox" checked={isHabitCompleted(habit, todayKey)}
                   onChange={() => data.setHabits((items) => items.map((item) => item.id !== habit.id ? item : {
