@@ -1,7 +1,7 @@
 "use client";
 import QuickNotes from "./QuickNotes";
 import { useLocalDay } from "../hooks/useLocalDay";
-import { habitScheduled, habitCompleted as isHabitCompleted } from "../lib/habitTracking";
+import { habitRequired, habitCompleted as isHabitCompleted } from "../lib/habitTracking";
 
 
 import type {
@@ -147,7 +147,7 @@ function getDayStatus(
       (
         habit
       ) =>
-        habitScheduled(habit, dateKey)
+        habitRequired(habit, dateKey)
     );
 
   const planned =
@@ -309,7 +309,7 @@ export default function Home({
         (
           habit
         ) =>
-          habitScheduled(habit, todayKey)
+          habitRequired(habit, todayKey)
       )
       .sort(
         (

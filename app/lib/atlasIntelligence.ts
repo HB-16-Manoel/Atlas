@@ -1,4 +1,4 @@
-import { habitScheduled, habitCompleted as isHabitCompleted } from "./habitTracking";
+import { habitRequired, habitCompleted as isHabitCompleted } from "./habitTracking";
 import type {
   Habit,
   Task,
@@ -190,7 +190,7 @@ function getDaySnapshot(
       (
         habit
       ) =>
-        habitScheduled(habit, dateKey)
+        habitRequired(habit, dateKey)
     );
 
   const habitCompleted =
@@ -427,7 +427,7 @@ function getTodayFocus(
         (
           habit
         ) =>
-          habitScheduled(habit, todayKey) &&
+          habitRequired(habit, todayKey) &&
           !isHabitCompleted(habit, todayKey)
       )
       .sort(

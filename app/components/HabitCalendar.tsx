@@ -54,7 +54,7 @@ function Grid({habit,today,picker}:{habit:Habit;today:string;picker:ReactNode}) 
       {cells.map(({date},i)=>i%7===0 && (i===0 || (i>=14 && date.slice(0,7)!==cells[i-7].date.slice(0,7))) ?
         <small key={date} style={{gridColumn:i/7+2,gridRow:1}}>{label(i===0 && date<habit.createdAt ? habit.createdAt : date)}</small>:null)}
       <div className={css.squares} onMouseLeave={()=>show(null)} onBlur={()=>show(null)}>
-        {cells.map(({date,state},i)=><button key={date} aria-label={date+" · "+state} data-state={state}
+        {cells.map(({date,state},i)=><button key={date} aria-label={date+" · "+state} data-state={state==="Skipped" || state==="Paused" ? "Exempt" : state}
           style={{gridColumn:2+Math.floor(i/7),gridRow:i%7+2}} tabIndex={i===Math.min(tab??cells.length-1,cells.length-1)?0:-1}
           onMouseEnter={()=>show(i)} onClick={()=>show(i)} onFocus={()=>{focus(i);show(i)}}
           onKeyDown={e=>{
@@ -70,7 +70,7 @@ function Grid({habit,today,picker}:{habit:Habit;today:string;picker:ReactNode}) 
       {day && <output className={css.tooltip}>{day.date} · {day.state}</output>}
     </div>
     <div className={css.historyLegend}>
-      {["Checked","Not checked","Not scheduled","Before start"].map(state=>
+      {["Checked","Not checked","Exempt","Not scheduled","Before start"].map(state=>
         <span key={state}><i data-state={state} aria-hidden="true"/>{state}</span>)}
     </div>
   </div>;

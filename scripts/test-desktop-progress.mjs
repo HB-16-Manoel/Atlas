@@ -1034,6 +1034,9 @@ try {
   await water.getByText("1.95 / 2.6 L",{exact:true}).waitFor();
   await water.getByRole("button",{name:"Options for Water test",exact:true}).click();
   const options=page.locator("dialog[open]");
+  assert.equal(await options.getByRole("button",{name:"More options"}).getAttribute("aria-expanded"),"false");
+  assert.equal(await options.getByRole("group",{name:"Repeat days"}).count(),0);
+  await options.getByRole("button",{name:"More options"}).click();
   await options.getByLabel("Daily target (mL)").fill("3000");
   await options.getByRole("button",{name:"Sunday",exact:true}).click();
   await options.getByRole("button",{name:"Save options",exact:true}).click();
@@ -1054,6 +1057,102 @@ try {
   await page.keyboard.press("Escape");
   await page.setViewportSize({width:1440,height:900});
   console.log("PASS: standard and amount creation, quick/custom logging, over-target, corrections/removal, refresh, future-effective target/schedule edit, desktop alignment");
+
+  const rootHabit=tables.habits.find(h=>h.name==="Existing habit");
+  const waitForChange=async predicate=>{
+    for(let i=0;i<60 && !predicate();i++) await pause(100);
+    assert(predicate(),"Habit action persisted through the API");
+  };
+  const existingOptions=page.getByRole("button",{name:"Options for Existing habit",exact:true});
+  const optionsFor=async name=>{
+    await page.getByRole("button",{name:"Options for "+name,exact:true}).click();
+    await options.waitFor();
+  };
+  const skip=options.getByRole("button",{name:"Skip today",exact:true});
+  const existingCompletion=()=>tables.habit_completions.some(row=>
+    row.habit_id===rootHabit.id && row.completion_date===today && !row.deleted_at);
+  const originallyComplete=existingCompletion();
+  if(!originallyComplete) await page.getByRole("button",{name:"Mark Existing habit complete for "+today}).click();
+  await waitForChange(existingCompletion);
+  await optionsFor("Existing habit");
+  await options.getByRole("button",{name:"Pause habit",exact:true}).waitFor();
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-exemption-options.png"});
+  await skip.click();
+  await options.waitFor({state:"hidden"});
+  await waitForChange(()=>rootHabit.exemptions?.skipped.includes(today));
+  assert(existingCompletion());
+  assert.deepEqual(await page.getByRole("button",{name:/^Options for (Existing habit|Read a page|Water test)$/}).evaluateAll(nodes=>nodes.map(node=>node.getAttribute("aria-label"))),
+    ["Options for Read a page","Options for Water test","Options for Existing habit"]);
+  const otherTab=await context.newPage();
+  await otherTab.goto(origin);
+  await otherTab.getByRole("button",{name:"Planning",exact:true}).click();
+  await otherTab.getByRole("button",{name:"Undo Existing habit",exact:true}).waitFor();
+  await page.bringToFront();
+  await page.reload();
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  await page.getByRole("button",{name:"Undo Existing habit",exact:true}).click();
+  await waitForChange(()=>rootHabit.exemptions?.skipped.length===0);
+  await page.getByRole("button",{name:"Mark Existing habit incomplete for "+today}).waitFor();
+  assert.deepEqual(await page.getByRole("button",{name:/^Options for (Existing habit|Read a page|Water test)$/}).evaluateAll(nodes=>nodes.map(node=>node.getAttribute("aria-label"))),
+    ["Options for Existing habit","Options for Read a page","Options for Water test"]);
+  await otherTab.bringToFront();
+  await otherTab.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await otherTab.getByRole("button",{name:"Mark Existing habit incomplete for "+today}).waitFor();
+  await otherTab.close();
+  await page.bringToFront();
+
+  await optionsFor("Water test");
+  await options.getByRole("button",{name:"Pause habit",exact:true}).click();
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-pause-date.png"});
+  await options.getByRole("button",{name:"Pause indefinitely"}).click();
+  await waitForChange(()=>savedWater.exemptions?.pauses.some(pause=>pause.until===null));
+  const resume=page.getByRole("button",{name:"Resume Water test",exact:true});
+  await resume.waitFor();
+  assert.equal(await water.count(),0);
+  assert.equal(savedWater.drink_entries.reduce((total,entry)=>total+entry.amountMl,0),1950);
+  await optionsFor("Existing habit");
+  await skip.click();
+  await waitForChange(()=>rootHabit.exemptions?.skipped.includes(today));
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-exempt-list.png",fullPage:true});
+  await resume.click();
+  await waitForChange(()=>savedWater.exemptions.pauses.length===0);
+  await water.getByText("1.95 / 2.6 L",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Undo Existing habit",exact:true}).click();
+  await waitForChange(()=>rootHabit.exemptions?.skipped.length===0);
+
+  const future=new Date(today+"T12:00:00Z");
+  future.setUTCDate(future.getUTCDate()+2);
+  const resumeDate=future.toISOString().slice(0,10);
+  await optionsFor("Existing habit");
+  await options.getByRole("button",{name:"Pause habit",exact:true}).click();
+  await options.getByLabel("Resume on",{exact:true}).fill(resumeDate);
+  await options.getByRole("button",{name:"Pause until date"}).click();
+  await waitForChange(()=>rootHabit.exemptions.pauses[0]?.until===resumeDate);
+  await page.getByRole("button",{name:"Resume Existing habit",exact:true}).waitFor();
+  assert.equal(await page.locator('time[datetime="'+resumeDate+'"]').count(),1);
+  const futureContext=await browser.newContext({storageState:await context.storageState()});
+  const futureTab=await futureContext.newPage();
+  await futureTab.clock.setFixedTime(new Date(resumeDate+"T12:00:00"));
+  await futureTab.goto(origin);
+  await futureTab.getByRole("button",{name:"Planning",exact:true}).click();
+  await futureTab.getByRole("button",{name:"Mark Existing habit complete for "+resumeDate}).waitFor();
+  await futureContext.close();
+  await page.bringToFront();
+  await page.getByRole("button",{name:"Resume Existing habit",exact:true}).click();
+  await waitForChange(()=>rootHabit.exemptions.pauses.length===0);
+  await existingOptions.waitFor();
+  if(!originallyComplete) {
+    await page.getByRole("button",{name:"Mark Existing habit incomplete for "+today}).click();
+    await waitForChange(()=>!existingCompletion());
+  }
+  await page.getByRole("button",{name:"Delete Read a page",exact:true}).click();
+  await page.getByRole("button",{name:"Cancel",exact:true}).filter({visible:true}).click();
+  await page.getByRole("button",{name:"Options for Read a page",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Delete Read a page",exact:true}).click();
+  await page.getByRole("button",{name:"Delete",exact:true}).filter({visible:true}).click();
+  await waitForChange(()=>tables.habits.find(h=>h.name==="Read a page").deleted_at);
+  await page.getByRole("button",{name:"Options for Read a page",exact:true}).waitFor({state:"hidden"});
+  console.log("PASS: habit skip/undo, completion preservation, ordering, two-tab sync, hydration pause/manual resume, future automatic resume, and delete confirmation/cancellation");
 
   // Existing historical habit fixture: corrections stay on the selected calendar date.
   const prior=new Date(today+"T12:00:00"); prior.setDate(prior.getDate()-1);

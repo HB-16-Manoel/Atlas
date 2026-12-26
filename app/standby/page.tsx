@@ -1,6 +1,6 @@
 "use client";
 import { AmountHabitRow } from "../components/HabitTrackingControls";
-import { habitScheduled, habitCompleted as isHabitCompleted, ruleForDate } from "../lib/habitTracking";
+import { habitRequired, habitCompleted as isHabitCompleted, ruleForDate } from "../lib/habitTracking";
 
 
 import Link from "next/link";
@@ -512,7 +512,7 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
   const visibleLink = linkedTask && (!linkedTask.completed || activeSession(timer)) ? linked : "";
   const tasks = ready ? data.tasks.filter((task) => task.date === todayKey).sort((a, b) =>
     Number(a.completed) - Number(b.completed) || a.order - b.order) : [];
-  const habits = ready ? data.habits.filter((habit) => habitScheduled(habit, todayKey)).sort((a, b) => a.order - b.order) : [];
+  const habits = ready ? data.habits.filter((habit) => habitRequired(habit, todayKey)).sort((a, b) => a.order - b.order) : [];
   const events = ready ? getUpcomingEvents(data.events, now, new Date(now.getTime() - 15 * 60000)) : [];
   const {score,hydrationBonus} = scoreForDate(todayKey,tasks.filter(task=>task.completed).length,tasks.length,habits);
 

@@ -1,4 +1,4 @@
-import { amountOnDate, habitCompleted, habitScheduled, ruleForDate, type TrackedHabit } from "./habitTracking.ts";
+import { amountOnDate, habitCompleted, habitRequired, ruleForDate, type TrackedHabit } from "./habitTracking.ts";
 
 export function calculateDailyScore(
   taskCompleted: number,
@@ -27,7 +27,7 @@ export function scoreForDate(date: string, taskCompleted: number, taskTotal: num
   let completedHabits = 0;
   let fullHydration = false;
   for (const habit of habits) {
-    if (!habitScheduled(habit,date)) continue;
+    if (!habitRequired(habit,date)) continue;
     const rule = ruleForDate(habit,date);
     if (date >= hydrationBonusFrom && rule.targetMl !== null) {
       if (rule.hydrationBonus === true && amountOnDate(habit,date) >= rule.targetMl) fullHydration = true;

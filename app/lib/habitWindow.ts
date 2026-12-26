@@ -1,5 +1,5 @@
 import { daysSinceMonday } from "./calendarWeek.ts";
-import { habitScheduled, habitCompleted, type TrackedHabit } from "./habitTracking.ts";
+import { habitScheduled, habitRequired, habitExemption, habitCompleted, type TrackedHabit } from "./habitTracking.ts";
 const dayMs=86400000;
 const ordinal=(key:string)=>Date.parse(key+"T00:00:00Z")/dayMs;
 const keyOf=(n:number)=>new Date(n*dayMs).toISOString().slice(0,10);
@@ -8,7 +8,7 @@ const keyOf=(n:number)=>new Date(n*dayMs).toISOString().slice(0,10);
 export function habitWindow(start:string, today:string, completions:string[], offset:number, width:number, habit?:TrackedHabit) {
   const first=ordinal(start), last=ordinal(today);
   const checked=new Set(completions);
-  const eligible=(date:string)=>habit?habitScheduled(habit,date):true;
+  const eligible=(date:string)=>habit?habitRequired(habit,date):true;
   const done=(date:string)=>habit?habitCompleted(habit,date):checked.has(date);
   const monday=(n:number)=>n-daysSinceMonday(new Date(n*dayMs).getUTCDay());
   const firstWeek=monday(Math.min(first,last)), lastWeek=monday(last);
@@ -18,7 +18,7 @@ export function habitWindow(start:string, today:string, completions:string[], of
   const from=lastWeek-(back+length-1)*7;
   const cells=Array.from({length:Math.min(length*7,last-from+1)},(_,i)=>{
     const date=keyOf(from+i);
-    return {date,state:from+i<first?"Before start":!eligible(date)?"Not scheduled":done(date)?"Checked":"Not checked"};
+    return {date,state:from+i<first?"Before start":habit && !habitScheduled(habit,date)?"Not scheduled":(habit && habitExemption(habit,date)) || (done(date)?"Checked":"Not checked")};
   });
   let streak=0;
   for(let n=done(today)?last:last-1;n>=first;n--) {

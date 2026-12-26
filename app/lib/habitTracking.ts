@@ -13,11 +13,17 @@ export type DrinkEntry = {
   recordedAt: string;
 };
 
+export type HabitExemptions = {
+  skipped: string[];
+  pauses: { from: string; until: string | null }[];
+};
+
 export type TrackedHabit = {
   createdAt: string;
   completedDates: string[];
   trackingRules?: HabitRule[];
   drinks?: DrinkEntry[];
+  exemptions?: HabitExemptions;
 };
 
 export function ruleForDate(habit: TrackedHabit, date: string): HabitRule {
@@ -45,6 +51,44 @@ export function habitScheduled(habit: TrackedHabit, date: string) {
     && ruleForDate(habit, date).repeatDays.includes(new Date(date + "T12:00:00Z").getUTCDay());
 }
 
+// Pause intervals are local calendar dates, including the first day and excluding resumption.
+export function habitPause(habit: TrackedHabit, date: string) {
+  return habit.exemptions?.pauses.find(pause => pause.from <= date && (pause.until === null || date < pause.until));
+}
+
+export function habitExemption(habit: TrackedHabit, date: string) {
+  if (habitPause(habit, date)) return "Paused";
+  if (habit.exemptions?.skipped.includes(date)) return "Skipped";
+}
+
+export function habitRequired(habit: TrackedHabit, date: string) {
+  return habitScheduled(habit, date) && !habitExemption(habit, date);
+}
+
+export function changeHabitExemption(
+  habit: TrackedHabit,
+  today: string,
+  action: { kind: "skip" | "undo" | "resume" } | { kind: "pause"; until: string | null },
+): HabitExemptions {
+  const existing = habit.exemptions ?? { skipped: [], pauses: [] };
+  if (today < habit.createdAt.slice(0, 10)) return existing;
+  if (action.kind === "skip" && habitRequired(habit, today)) {
+    return { ...existing, skipped: [...existing.skipped, today] };
+  }
+  if (action.kind === "undo") {
+    return { ...existing, skipped: existing.skipped.filter(date => date !== today) };
+  }
+  const pause = habitPause(habit, today);
+  if (action.kind === "pause" && !pause && (action.until === null || action.until > today)) {
+    return { ...existing, pauses: [...existing.pauses, { from: today, until: action.until }] };
+  }
+  if (action.kind === "resume" && pause) {
+    return { ...existing, pauses: existing.pauses.flatMap(interval =>
+      interval !== pause ? [interval] : interval.from < today ? [{ ...interval, until: today }] : []) };
+  }
+  return existing;
+}
+
 export function completionThreshold(targetMl: number) {
   return Math.min(targetMl, Math.max(50, Math.round(targetMl * 0.85 / 50) * 50));
 }
@@ -55,7 +99,7 @@ export function amountOnDate(habit: TrackedHabit, date: string) {
 }
 
 export function habitCompleted(habit: TrackedHabit, date: string) {
-  if (!habitScheduled(habit, date)) return false;
+  if (!habitRequired(habit, date)) return false;
   const { targetMl } = ruleForDate(habit, date);
   return targetMl === null ? habit.completedDates.includes(date)
     : amountOnDate(habit, date) >= completionThreshold(targetMl);

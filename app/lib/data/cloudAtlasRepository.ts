@@ -82,6 +82,7 @@ function habitShape(habit: Habit) {
     order: habit.order,
     createdAt: habit.createdAt,
     completedDates: [...habit.completedDates].sort(),
+    exemptions: habit.exemptions ?? {skipped: [], pauses: []},
     trackingRules: (habit.trackingRules ?? []).map(({effectiveFrom, targetMl, repeatDays, quickAmounts, hydrationBonus}) => ({
       effectiveFrom, targetMl, repeatDays, hydrationBonus: hydrationBonus === true,
       quickAmounts: quickAmounts.map(({label, amountMl}) => ({label, amountMl})),
@@ -281,6 +282,7 @@ export function createCloudAtlasRepository(
         order: Number(row.position),
         createdAt: row.started_on as string,
         trackingRules: row.tracking_rules ?? [],
+        exemptions: row.exemptions,
         drinks: row.drink_entries ?? [],
         completedDates: completions
           .filter((completion) => !completion.deleted_at)
@@ -434,6 +436,7 @@ export function createCloudAtlasRepository(
             started_on: habit.createdAt.slice(0, 10),
             ...(habit.trackingRules ? {tracking_rules: habit.trackingRules} : {}),
             ...(habit.drinks ? {drink_entries: habit.drinks} : {}),
+            ...(habit.exemptions ? {exemptions: habit.exemptions} : {}),
           });
           if (error) throw error;
           return;
@@ -449,6 +452,7 @@ export function createCloudAtlasRepository(
             .update({ name: habit.name, position: habit.order, started_on: habit.createdAt.slice(0, 10),
               ...(habit.trackingRules ? {tracking_rules: habit.trackingRules} : {}),
               ...(habit.drinks ? {drink_entries: habit.drinks} : {}),
+              ...(habit.exemptions ? {exemptions: habit.exemptions} : {}),
             })
             .eq("id", cloudId)
             .eq("revision", before.revision ?? 1)

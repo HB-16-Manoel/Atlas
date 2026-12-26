@@ -96,3 +96,38 @@ for (const date of [new Date(2026,2,30,12),new Date(2026,9,26,12),new Date(2027,
   }
 }
 console.log("PASS: contiguous ranges, Monday weeks, calendar years, leap-day scores and daylight-saving boundaries");
+
+const {amountOnDate, changeHabitExemption, habitCompleted, habitRequired}=await import("../app/lib/habitTracking.ts");
+const {scoreForDate}=await import("../app/lib/dailyScore.ts");
+const sample={...habit,createdAt:key(4),completedDates:[key(4),key(3),key(0)]};
+const withAction=(value,date,action)=>({...value,exemptions:changeHabitExemption(value,date,action)});
+const skipped=withAction(sample,key(0),{kind:"skip"});
+assert.equal(scoreForDate(key(0),0,1,[skipped]).score,0);
+assert.equal(scoreForDate(key(0),0,0,[skipped]).score,null);
+assert.equal(habitRequired(skipped,key(0)),false);
+assert.equal(habitCompleted(withAction(skipped,key(0),{kind:"undo"}),key(0)),true);
+const paused=withAction(skipped,key(2),{kind:"pause",until:key(0)});
+assert.equal(habitRequired(paused,key(2)),false);
+assert.equal(habitRequired(paused,key(1)),false);
+assert.equal(habitRequired(paused,key(0)),false,"independent skip still applies on the resumption date");
+assert.equal(habitRequired(paused,"2026-12-16"),true);
+const resumed=withAction(paused,key(1),{kind:"resume"});
+assert.equal(habitRequired(resumed,key(2)),false,"manual resume leaves prior days exempt");
+assert.equal(habitRequired(resumed,key(1)),true);
+const window=habitWindow(sample.createdAt,key(0),sample.completedDates,0,26,paused);
+assert.equal(window.cells.find(cell=>cell.date===key(2)).state,"Paused");
+assert.equal(window.cells.find(cell=>cell.date===key(0)).state,"Skipped");
+assert.equal(window.streak,2);
+assert.equal(window.best,2);
+const history=historyFor(today,[],[paused],new Date(key(4)+"T12:00:00"));
+assert.deepEqual(history.map(day=>day.score),[100,100,null,null,null]);
+assert.deepEqual(streaks(history),{current:2,best:2});
+const rested={...paused,trackingRules:[{effectiveFrom:key(4),targetMl:null,repeatDays:[4,5],quickAmounts:[]}]};
+assert.equal(habitWindow(sample.createdAt,key(0),sample.completedDates,0,26,rested).cells.find(cell=>cell.date===key(2)).state,"Not scheduled");
+const waterHab={...sample,trackingRules:[{effectiveFrom:key(4),targetMl:2600,hydrationBonus:true,repeatDays:[0,1,2,3,4,5,6],quickAmounts:[]}],
+ drinks:[{id:"bottle",date:key(0),amountMl:2600,recordedAt:key(0)+"T12:00:00Z"}]};
+const pausedWater=withAction(waterHab,key(0),{kind:"pause",until:null});
+assert.equal(amountOnDate(pausedWater,key(0)),2600);
+assert.deepEqual(scoreForDate(key(0),0,1,[pausedWater]),{score:0,hydrationBonus:0});
+assert.equal(habitCompleted(withAction(pausedWater,key(0),{kind:"resume"}),key(0)),true);
+console.log("PASS: exempt scoring, independent skips, local resumption boundaries, historical streaks, rest days and hydration");

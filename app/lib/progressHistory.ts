@@ -1,5 +1,5 @@
 import { daysSinceMonday } from "./calendarWeek.ts";
-import { habitScheduled, habitCompleted } from "./habitTracking.ts";
+import { habitRequired, habitScheduled, habitExemption, habitCompleted } from "./habitTracking.ts";
 import { scoreForDate } from "./dailyScore.ts";
 import type { Task, Habit } from "../components/Planning";
 
@@ -46,13 +46,15 @@ export function historyFor(today: Date, tasks: Task[], habits: Habit[], start = 
   for (; dayKey(cursor) <= end; cursor.setDate(cursor.getDate()+1)) {
     const key = dayKey(cursor);
     const scheduled = byDay.get(key) ?? [];
-    const active = habits.filter(habit => habitScheduled(habit,key));
+    const active = habits.filter(habit => habitRequired(habit,key));
     const done = scheduled.filter(t => t.completed).length;
     const logged = active.filter(habit => habitCompleted(habit,key)).length;
     const {score,hydrationBonus} = scoreForDate(key,done,scheduled.length,active);
     days.push({
       key, date: new Date(cursor), done, scheduled: scheduled.length, logged, active: active.length,
-      score, hydrationBonus, strong: score !== null && score >= 80,
+      score, hydrationBonus,
+      exemptOnly: score === null && habits.some(habit => habitScheduled(habit,key) && habitExemption(habit,key)),
+      strong: score !== null && score >= 80,
     });
   }
   return days;
@@ -93,9 +95,14 @@ export function streaks(days: Day[]) {
   // Today can extend a streak now, but cannot break it until midnight.
   const closed = days.at(-1)?.strong ? days : days.slice(0, -1);
   let current = 0;
-  for (let i = closed.length - 1; i >= 0 && closed[i].strong; i--) current++;
+  for (let i = closed.length - 1; i >= 0; i--) {
+    if (closed[i].exemptOnly) continue;
+    if (!closed[i].strong) break;
+    current++;
+  }
   let best = 0, run = 0;
   for (const day of closed.slice(-28)) {
+    if (day.exemptOnly) continue;
     run = day.strong ? run + 1 : 0;
     best = Math.max(best, run);
   }

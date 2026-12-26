@@ -2,7 +2,7 @@
 
 import { useId, useRef, useState, type ReactNode } from "react";
 import type { Habit } from "./Planning";
-import { amountOnDate, completionThreshold, editHabitRule, formatAmount, habitCompleted, habitScheduled, latestHabitRule, ruleForDate, validHabitRule, type HabitRule } from "../lib/habitTracking";
+import { amountOnDate, completionThreshold, editHabitRule, formatAmount, changeHabitExemption, habitExemption, habitPause, habitCompleted, habitRequired, latestHabitRule, ruleForDate, validHabitRule, type HabitRule } from "../lib/habitTracking";
 import { hydrationBonusFrom } from "../lib/dailyScore";
 import { mondayFirstWeekdays } from "../lib/calendarWeek";
 import css from "./habitTracking.module.css";
@@ -13,25 +13,30 @@ function Chevron() {
 
 type Update = (change: (habit: Habit) => Habit) => void;
 
-export function HabitOptions({value,onChange,expanded=false,actions}:{
-  value:HabitRule; onChange:(rule:HabitRule)=>void; expanded?:boolean; actions?:ReactNode;
+export function HabitOptions({value,onChange,insideModal=false,actions}:{
+  value:HabitRule; onChange:(rule:HabitRule)=>void; insideModal?:boolean; actions?:ReactNode;
 }) {
   const id = useId();
-  const [open, setOpen] = useState(expanded);
+  const [open, setOpen] = useState(false);
+  const weekdays = <div role="group" aria-label="Repeat days" className={css.repeat}><div className={css.days}>
+        {mondayFirstWeekdays.map(day=><button type="button" key={day} aria-label={["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day]}
+          aria-pressed={value.repeatDays.includes(day)} onClick={()=>onChange({...value,repeatDays:value.repeatDays.includes(day)?value.repeatDays.filter(d=>d!==day):[...value.repeatDays,day].sort()})}>
+          {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][day]}</button>)}
+      </div></div>;
   return <div className={css.options}>
     <div className={css.optionBar}>
       <button type="button" className={css.disclosure} aria-controls={id} aria-expanded={open} onClick={()=>setOpen(!open)}>
         <Chevron/>More options
       </button>
-      <div role="group" aria-label="Repeat days" className={css.repeat}><div className={css.days}>
-        {mondayFirstWeekdays.map(day=><button type="button" key={day} aria-label={["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"][day]}
-          aria-pressed={value.repeatDays.includes(day)} onClick={()=>onChange({...value,repeatDays:value.repeatDays.includes(day)?value.repeatDays.filter(d=>d!==day):[...value.repeatDays,day].sort()})}>
-          {["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][day]}</button>)}
-      </div></div>
+      {!insideModal && weekdays}
       {actions && <div className={css.formActions}>{actions}</div>}
     </div>
     <div id={id} className={css.reveal} data-open={open} aria-hidden={!open} inert={!open}>
       <div className={css.revealBody}><div className={css.fields}>
+      {insideModal && <>
+        <div className={css.repeatSettings}><span>Repeat days</span>{weekdays}</div>
+        <p>Changes to the schedule, target, or bonus take effect tomorrow or on the habit’s start date, whichever is later.</p>
+      </>}
       <button type="button" className={css.toggle} role="switch" aria-checked={value.targetMl !== null}
         onClick={() => onChange({...value, targetMl: value.targetMl === null ? 2600 : null})}>
         Hydration tracker <span className={css.switchTrack} aria-hidden="true"/>
@@ -64,26 +69,91 @@ export function HabitOptions({value,onChange,expanded=false,actions}:{
   </div>;
 }
 
+function formatPauseDate(date: string) {
+  return new Date(date + "T12:00:00").toLocaleDateString(undefined, {month:"short",day:"numeric",year:"numeric"});
+}
+
 export function HabitSettings({habit,today,update}:{habit:Habit;today:string;update:Update}) {
+  const titleId = useId();
   const dialog=useRef<HTMLDialogElement>(null);
+  const pauseDate=useRef<HTMLInputElement>(null);
+  const [session,setSession]=useState(0);
   const [rule,setRule]=useState(()=>latestHabitRule(habit,today));
   const [name,setName]=useState(habit.name);
   const [error,setError]=useState("");
+  const [pausing,setPausing]=useState(false);
+  const [until,setUntil]=useState("");
+  const state=habitExemption(habit,today);
+  const started=habit.createdAt.slice(0,10)<=today;
+  const tomorrow=new Date(today+"T12:00:00Z");
+  tomorrow.setUTCDate(tomorrow.getUTCDate()+1);
+
+  function apply(action: Parameters<typeof changeHabitExemption>[2]) {
+    update(current=>({...current,exemptions:changeHabitExemption(current,today,action)}));
+    dialog.current?.close();
+  }
+
   return <>
     <button type="button" className={css.settings} aria-label={"Options for "+habit.name} title="Habit options"
-      onPointerDown={e=>e.stopPropagation()} onClick={()=>{setName(habit.name);setRule(latestHabitRule(habit,today));setError("");dialog.current?.showModal()}}>···</button>
-    <dialog ref={dialog} className={css.dialog} onPointerDown={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}>
-      <form onSubmit={e=>{e.preventDefault();if(!name.trim() || !validHabitRule(rule)){setError("Choose at least one day and positive whole mL amounts. Target must be 100–100,000 mL.");return;}
+      onPointerDown={e=>e.stopPropagation()} onClick={()=>{
+        setName(habit.name);
+        setRule(latestHabitRule(habit,today));
+        setError("");
+        setPausing(false);
+        setUntil("");
+        setSession(value=>value+1);
+        dialog.current?.showModal();
+      }}>···</button>
+    <dialog ref={dialog} className={css.dialog} aria-labelledby={titleId} onPointerDown={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}>
+      <form noValidate onSubmit={e=>{e.preventDefault();if(!name.trim() || !validHabitRule(rule)){setError("Choose at least one day and positive whole mL amounts. Target must be 100–100,000 mL.");return;}
         update(h=>({...h,name:name.trim(),trackingRules:editHabitRule(h,rule,today)}));dialog.current?.close();}}>
-        <header><h2>{habit.name}</h2><button type="button" aria-label="Close habit options" onClick={()=>dialog.current?.close()}>×</button></header>
-        <p>Target, repeat-day and bonus changes apply tomorrow, or from the habit’s start date if later. Saved amounts are available immediately.</p>
+        <header><h2 id={titleId}>{habit.name}</h2><button type="button" aria-label="Close habit options" onClick={()=>dialog.current?.close()}>×</button></header>
         <label className={css.field}>Name<input aria-label="Habit name" value={name} maxLength={200} onChange={e=>setName(e.target.value)}/></label>
-        <HabitOptions value={rule} onChange={setRule} expanded/>
+        <div className={css.exemptionActions}>
+          <button type="button" disabled={state!=="Skipped" && !habitRequired(habit,today)}
+            onClick={()=>apply({kind:state==="Skipped"?"undo":"skip"})}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 4 6 4-6 4V4Zm9 0v8"/></svg>
+            {state==="Skipped" ? "Undo skip" : "Skip today"}
+          </button>
+          <button type="button" disabled={!started} aria-expanded={state!=="Paused" ? pausing : undefined} onClick={()=>{
+            if(state==="Paused") apply({kind:"resume"});
+            else {
+              setPausing(!pausing);
+              if(!pausing) requestAnimationFrame(()=>pauseDate.current?.focus());
+            }
+          }}>
+            <svg viewBox="0 0 16 16" aria-hidden="true"><path d={state==="Paused" ? "m5 3 8 5-8 5V3Z" : "M6 4v8m4-8v8"}/></svg>
+            {state==="Paused" ? "Resume habit" : "Pause habit"}
+          </button>
+        </div>
+        {pausing && <div className={css.pausePanel}>
+          <label className={css.field}>Resume on <input ref={pauseDate} aria-label="Resume on" type="date" min={tomorrow.toISOString().slice(0,10)} value={until}
+            onChange={event=>setUntil(event.target.value)} onKeyDown={event=>{if(event.key==="Enter") event.preventDefault()}}/></label>
+          <button type="button" disabled={!until || until<=today} onClick={()=>apply({kind:"pause",until})}>Pause until date</button>
+          <button type="button" onClick={()=>apply({kind:"pause",until:null})}>Pause indefinitely</button>
+        </div>}
+        <HabitOptions key={session} value={rule} onChange={setRule} insideModal/>
         {error && <p role="alert">{error}</p>}
         <footer><button type="button" onClick={()=>dialog.current?.close()}>Cancel</button><button className={css.primary} type="submit">Save options</button></footer>
       </form>
     </dialog>
   </>;
+}
+
+export function ExemptHabitRow({habit,date,today,update,onRequestDelete}:{habit:Habit;date:string;today:string;update:Update;onRequestDelete?:()=>void}) {
+  const state=habitExemption(habit,date);
+  const until=habitPause(habit,date)?.until;
+  const action=state==="Paused" ? "Resume" : "Undo";
+  return <div className={css.exemptRow}>
+    <span className={css.statusPill}>{state}</span>
+    <span className={css.exemptName}>{habit.name}</span>
+    {until && <time dateTime={until}>Resumes {formatPauseDate(until)}</time>}
+    {date===today && <button type="button" className={css.restoreHabit} aria-label={action+" "+habit.name}
+      onClick={()=>update(current=>({...current,exemptions:changeHabitExemption(current,today,{kind:state==="Paused"?"resume":"undo"})}))}>{action}</button>}
+    <HabitSettings habit={habit} today={today} update={update}/>
+    <span className={css.exemptSpacer} aria-hidden="true"/>
+    <HabitDeleteButton name={habit.name} onClick={onRequestDelete}/>
+  </div>;
 }
 
 export function HabitDeleteButton({name, onClick}: {name: string; onClick?: () => void}) {
@@ -105,7 +175,7 @@ export function AmountHabitRow({habit,date,today,update,onRequestDelete,alignPla
     if (!renameCancelled.current && name && name!==habit.name) update(h=>({...h,name}));
     setNameDraft(null);
   }
-  const rule=ruleForDate(habit,date),target=rule.targetMl??0,total=amountOnDate(habit,date),scheduled=habitScheduled(habit,date);
+  const rule=ruleForDate(habit,date),target=rule.targetMl??0,total=amountOnDate(habit,date),scheduled=habitRequired(habit,date);
   const complete=habitCompleted(habit,date),entries=(habit.drinks??[]).filter(e=>e.date===date);
   const canLog=scheduled&&date<=today;
   const quickAmounts=latestHabitRule(habit,today).quickAmounts;

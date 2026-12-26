@@ -10,8 +10,8 @@ import {
   type PointerEvent as ReactPointerEvent,
 } from "react";
 
-import { HabitOptions, HabitSettings, AmountHabitRow, HabitDeleteButton } from "./HabitTrackingControls";
-import { defaultHabitRule, validHabitRule, habitScheduled, habitCompleted, ruleForDate, type HabitRule, type DrinkEntry } from "../lib/habitTracking";
+import { HabitOptions, HabitSettings, AmountHabitRow, ExemptHabitRow, HabitDeleteButton } from "./HabitTrackingControls";
+import { defaultHabitRule, validHabitRule, habitRequired, habitExemption, habitScheduled, habitCompleted, ruleForDate, type HabitRule, type DrinkEntry, type HabitExemptions } from "../lib/habitTracking";
 
 import { startOfCalendarWeek as startOfWeek } from "../lib/calendarWeek";
 import { useLocalDay } from "../hooks/useLocalDay";
@@ -63,6 +63,7 @@ export type Habit = {
   createdAt: string;
   completedDates: string[];
   trackingRules?: HabitRule[];
+  exemptions?: HabitExemptions;
   drinks?: DrinkEntry[];
   completionMeta?: Record<
     string,
@@ -798,7 +799,7 @@ export default function Planning({
       );
 
   const isFutureHabitDate = selectedDateKey > formatDateKey(today);
-  const scheduledHabits = isFutureHabitDate ? [] : selectedHabits.filter(h=>habitScheduled(h, selectedDateKey));
+  const scheduledHabits = isFutureHabitDate ? [] : selectedHabits.filter(h=>habitRequired(h, selectedDateKey));
 
   const habitById =
     new Map(
@@ -830,7 +831,8 @@ export default function Planning({
             ): habit is Habit =>
               Boolean(habit)
           )
-      : selectedHabits;
+      : habitReorderMode ? selectedHabits : [...selectedHabits].sort((a,b)=>
+          Number(Boolean(habitExemption(a,selectedDateKey))) - Number(Boolean(habitExemption(b,selectedDateKey))));
 
   const completedHabitsCount =
     scheduledHabits.filter(
@@ -1668,7 +1670,7 @@ export default function Planning({
       }
 
       const candidate = habits.find(h=>h.id===id);
-      if (selectedDateKey > formatDateKey(new Date()) || !candidate || !habitScheduled(candidate, selectedDateKey) || ruleForDate(candidate, selectedDateKey).targetMl!==null) return;
+      if (selectedDateKey > formatDateKey(new Date()) || !candidate || !habitRequired(candidate, selectedDateKey) || ruleForDate(candidate, selectedDateKey).targetMl!==null) return;
       setHabits(
         (
           current
@@ -6505,6 +6507,12 @@ export default function Planning({
                           habit.id
                       );
 
+                    if (habitExemption(habit, selectedDateKey) && !habitReorderMode && !confirmingDelete) {
+                      return <ExemptHabitRow key={habit.id} habit={habit} date={selectedDateKey} today={formatDateKey(today)}
+                        update={change=>setHabits(current=>current.map(h=>h.id===habit.id?change(h):h))}
+                        onRequestDelete={!selectedDateIsPast ? ()=>askToDeleteHabit(habit.id) : undefined}/>;
+                    }
+
                     if (ruleForDate(habit, selectedDateKey).targetMl !== null && !habitReorderMode && !confirmingDelete) {
                       return <AmountHabitRow alignPlanning key={`${habit.id}:${selectedDateKey}`} habit={habit} date={selectedDateKey} today={formatDateKey(today)}
                         update={change=>setHabits(current=>current.map(h=>h.id===habit.id?change(h):h))}
@@ -6722,7 +6730,7 @@ export default function Planning({
                                 )
                               }
 
-                              disabled={habitReorderMode || isFutureHabitDate || !habitScheduled(habit, selectedDateKey) || ruleForDate(habit, selectedDateKey).targetMl !== null}
+                              disabled={habitReorderMode || isFutureHabitDate || !habitRequired(habit, selectedDateKey) || ruleForDate(habit, selectedDateKey).targetMl !== null}
 
                               aria-label={
                                 completed
