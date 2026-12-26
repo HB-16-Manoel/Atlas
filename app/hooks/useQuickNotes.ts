@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createClient } from "../lib/supabase/client";
 
-type Note = { id: string; body: string; revision: number; updated_at: string };
-type Draft = { id: string; body: string | null; revision: number | null; updated_at: string };
-const columns = "id,body,revision,updated_at";
+type Note = { id: string; body: string; revision: number; updated_at: string; pinned_at: string | null };
+type Draft = { id: string; body: string | null; revision: number | null; updated_at: string; pinned_at?: string | null };
+const columns = "id,body,revision,updated_at,pinned_at";
 
 export function useQuickNotes(userId: string) {
   const client = useMemo(() => createClient(), []);
@@ -26,10 +26,16 @@ export function useQuickNotes(userId: string) {
     const visible = new Map(records.current);
     for (const draft of drafts.current.values()) {
       if (draft.body === null) visible.delete(draft.id);
-      else visible.set(draft.id, { ...draft, body: draft.body, revision: draft.revision ?? 0 });
+      else visible.set(draft.id, {
+        ...draft,
+        body: draft.body,
+        revision: draft.revision ?? 0,
+        pinned_at: draft.pinned_at === undefined ? visible.get(draft.id)?.pinned_at ?? null : draft.pinned_at,
+      });
     }
     if (mounted.current) setNotes([...visible.values()].sort((a,b) =>
-      b.updated_at.localeCompare(a.updated_at) || a.id.localeCompare(b.id)));
+      (b.pinned_at ? Date.parse(b.pinned_at) : 0) - (a.pinned_at ? Date.parse(a.pinned_at) : 0) ||
+      Date.parse(b.updated_at) - Date.parse(a.updated_at) || a.id.localeCompare(b.id)));
   }, []);
 
   const persistDrafts = useCallback(() => {
@@ -48,22 +54,24 @@ export function useQuickNotes(userId: string) {
     try {
       while (drafts.current.size) {
         const draft = drafts.current.values().next().value!;
-        const {id, body, revision} = draft;
+        const {id, body, revision, pinned_at} = draft;
+        const values = pinned_at === undefined ? {body} : {body, pinned_at};
         let saved: Note | null = null;
         if (body === null && revision === null) {
           // A note created and discarded before its first upload needs no database write.
         } else {
           const table = client.from("quick_notes");
           const mutation = revision === null
-            ? table.insert({id, user_id:userId, body})
-            : (body === null ? table.delete() : table.update({body}))
+            ? table.insert({id, user_id:userId, ...values})
+            : (body === null ? table.delete() : table.update(values))
                 .eq("user_id",userId).eq("id",id).eq("revision",revision);
           const result = await mutation.select(columns).maybeSingle();
           if (result.error && result.error.code !== "23505") throw result.error;
           if (!result.data) {
             const remote = await client.from("quick_notes").select(columns).eq("user_id",userId).eq("id",id).maybeSingle();
             if (remote.error) throw remote.error;
-            if ((remote.data?.body ?? null) !== body) {
+            if ((remote.data?.body ?? null) !== body ||
+              (body !== null && pinned_at !== undefined && Boolean(remote.data?.pinned_at) !== Boolean(pinned_at))) {
               conflict.current = id;
               throw new Error("This note changed on another device. Retry to keep your edit.");
             }
@@ -76,7 +84,11 @@ export function useQuickNotes(userId: string) {
         else records.current.delete(id);
         const newer = drafts.current.get(id);
         if (newer === draft) drafts.current.delete(id);
-        else if (newer) drafts.current.set(id,{...newer,revision:saved?.revision??null});
+        else if (newer) drafts.current.set(id,{
+          ...newer,
+          revision:saved?.revision??null,
+          pinned_at:saved && newer.pinned_at === pinned_at ? undefined : newer.pinned_at,
+        });
         persistDrafts();
         publish();
       }
@@ -147,11 +159,29 @@ export function useQuickNotes(userId: string) {
     const before = drafts.current.get(id);
     const record = records.current.get(id);
     if (!before && !record && !body?.trim()) return;
-    drafts.current.set(id,{id,body,revision:before ? before.revision : record?.revision??null,updated_at:new Date().toISOString()});
+    drafts.current.set(id,{id,body,revision:before ? before.revision : record?.revision??null,updated_at:new Date().toISOString(),pinned_at:before?.pinned_at});
     persistDrafts();
     publish();
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(()=>void flush(),450);
+  }
+
+  function togglePin(id: string) {
+    const draft = drafts.current.get(id);
+    const record = records.current.get(id);
+    const current = draft ?? record;
+    if (!current || current.body === null) return;
+    const pinned = draft?.pinned_at === undefined ? record?.pinned_at : draft.pinned_at;
+    drafts.current.set(id, {
+      id,
+      body: current.body,
+      revision: current.revision,
+      updated_at: current.updated_at,
+      pinned_at: pinned ? null : new Date().toISOString(),
+    });
+    persistDrafts();
+    publish();
+    void flush();
   }
 
   async function retry() {
@@ -169,5 +199,5 @@ export function useQuickNotes(userId: string) {
     await flush();
   }
 
-  return {notes,loading,saving,error,change,flush,retry};
+  return {notes,loading,saving,error,change,togglePin,flush,retry};
 }

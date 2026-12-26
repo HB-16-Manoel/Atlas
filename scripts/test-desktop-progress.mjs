@@ -142,11 +142,16 @@ const server = createServer(async (req, res) => {
       deleted_at: null,
       completed_at: null,
       ...row,
+      ...(name==="quick_notes" ? {pinned_at:row.pinned_at ? new Date().toISOString() : null} : {}),
     }));
     tables[name].push(...rows);
   } else if (req.method === "PATCH") {
-    for (const row of rows)
-      Object.assign(row, input, { revision: row.revision + 1, updated_at: new Date().toISOString() });
+    for (const row of rows) {
+      const now = new Date().toISOString();
+      const updated_at = name==="quick_notes" && row.body===input.body ? row.updated_at : now;
+      const pin = name==="quick_notes" && input.pinned_at ? {pinned_at:now} : {};
+      Object.assign(row, input, pin, { revision: row.revision + 1, updated_at });
+    }
   } else if (req.method === "DELETE") {
     if(name==="goal_categories") for(const goal of tables.goals) {
       if(rows.some(c=>goal.category_id===c.id)) {goal.category_id=null;goal.revision++}
@@ -290,6 +295,65 @@ try {
   await second.goto(origin);
   const remoteQuick=second.getByRole("region",{name:"Quick Notes",exact:true});
   await remoteQuick.getByRole("button",{name:"Ask coach about next Sunday",exact:true}).waitFor();
+  const homeNote=quick.getByRole("button",{name:"Book to bring tomorrow",exact:true});
+  await page.bringToFront();
+  await quick.getByRole("heading",{name:"Quick Notes"}).hover();
+  const color=await homeNote.evaluate(button=>getComputedStyle(button).color);
+  await homeNote.hover();
+  assert.equal(await homeNote.evaluate(button=>getComputedStyle(button).color),color);
+  const oldEdited=tables.quick_notes[1].updated_at;
+  await quick.getByRole("button",{name:"Pin note: Book to bring tomorrow",exact:true}).click();
+  assert.deepEqual(await previews.allTextContents(),["Book to bring tomorrow","Ask coach about next Sunday"]);
+  await page.waitForFunction(()=>!document.querySelector('[role="alert"]'));
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/quick-notes-pinned-home.png"});
+  for(let i=0;i<30 && !tables.quick_notes[1].pinned_at;i++) await pause(100);
+  assert(tables.quick_notes[1].pinned_at);
+  assert.equal(tables.quick_notes[1].updated_at,oldEdited);
+  await second.bringToFront();
+  await second.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await remoteQuick.getByRole("button",{name:"Unpin note: Book to bring tomorrow",exact:true}).waitFor();
+  await page.bringToFront();
+  await page.reload();
+  await quick.getByRole("button",{name:"Unpin note: Book to bring tomorrow",exact:true}).waitFor();
+  await quick.getByRole("button",{name:"View all notes",exact:true}).click();
+  const pin = notesDialog.getByRole("button",{name:"Pin note: Ask coach about next Sunday",exact:true});
+  await pin.focus();
+  assert.equal(await pin.evaluate(button=>getComputedStyle(button).opacity),"1");
+  await pin.press("Enter");
+  const dialogNotes=notesDialog.getByRole("button",{name:/^Ask coach about next Sunday$|^Book to bring tomorrow$/});
+  assert.deepEqual(await dialogNotes.allTextContents(),["Ask coach about next Sunday","Book to bring tomorrow"]);
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/quick-notes-pinned-overlay.png"});
+  await notesDialog.getByRole("button",{name:"Unpin note: Book to bring tomorrow",exact:true}).click();
+  for(let i=0;i<30 && tables.quick_notes[1].pinned_at;i++) await pause(100);
+  assert.equal(tables.quick_notes[1].pinned_at,null);
+  assert.equal(tables.quick_notes[1].updated_at,oldEdited);
+  const touchContext = await browser.newContext({
+    storageState:await context.storageState(),
+    viewport:{width:1024,height:768},
+    hasTouch:true,
+    isMobile:true,
+  });
+  const touch = await touchContext.newPage();
+  await touch.goto(origin);
+  const touchCards=touch.getByRole("region",{name:"Quick Notes",exact:true});
+  const touchPin=touchCards.getByRole("button",{name:"Pin note: Book to bring tomorrow",exact:true});
+  await touchPin.waitFor();
+  assert.equal(await touchPin.evaluate(button=>getComputedStyle(button).opacity),"1");
+  const preTouchRevision=tables.quick_notes[1].revision;
+  await touchPin.tap();
+  await touchCards.getByRole("button",{name:"Unpin note: Book to bring tomorrow",exact:true}).tap();
+  for(let i=0;i<30 && tables.quick_notes[1].revision<preTouchRevision+2;i++) await pause(100);
+  assert.equal(tables.quick_notes[1].revision,preTouchRevision+2);
+  assert.equal(tables.quick_notes[1].pinned_at,null);
+  await touchCards.getByRole("button",{name:"Delete note: Book to bring tomorrow",exact:true}).tap();
+  await touchCards.getByRole("button",{name:"Cancel deletion",exact:true}).tap();
+  assert.equal(tables.quick_notes.length,2);
+  await touchContext.close();
+  await page.bringToFront();
+  await page.keyboard.press("Escape");
+  await notesDialog.waitFor({state:"hidden"});
+  await page.reload();
+
   await quick.getByRole("button",{name:"Book to bring tomorrow",exact:true}).click();
   await notesDialog.getByRole("button",{name:"Delete note: Book to bring tomorrow",exact:true}).click();
   await notesDialog.getByRole("button",{name:"Cancel deletion",exact:true}).click();

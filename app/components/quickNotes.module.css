@@ -14,10 +14,10 @@
 .textButton { color:#aebeff; padding:4px 3px; cursor:pointer; }
 .textButton:hover { color:#d5deff; }
 .previews { display:grid; margin-top:5px; }
-.previews button { display:block; min-width:0; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:6px 0; color:#d4dcef; font-size:13px; cursor:pointer; }
-.previews button + button { border-top:1px solid #ffffff0e; }
-.previews button:hover { color:#b6c8ff; }
-.viewAll { display:flex; align-items:center; gap:4px; margin-top:4px; padding:4px 0; color:#aab8d7; font-size:12px; cursor:pointer; }
+.previews .listRow { min-height:30px; padding:0 3px 0 5px; }
+.previews .noteRow { padding-block:5px; }
+.previews .rowAction,.previews .trash,.previews .icon { width:27px; height:27px; }
+.viewAll { display:flex; align-items:center; gap:4px; align-self:flex-start; margin-top:auto; padding:4px 0; color:#aab8d7; font-size:12px; cursor:pointer; }
 .viewAll svg { width:13px; height:13px; }
 .viewAll:hover { color:#e4ecff; }
 .cardStatus { color:#f8adad; margin-top:5px; font-size:12px; }
@@ -31,20 +31,22 @@
 .panelHead .icon,.listRow .icon { border-color:transparent; }
 .noteList { max-height:min(350px,60dvh); overflow:auto; padding:4px 8px; overscroll-behavior:contain; }
 .noteList p { padding:8px; color:#9daac7; font-size:13px; }
-.listRow { display:flex; align-items:flex-start; min-height:42px; min-width:0; gap:5px; padding:4px 5px 4px 8px; border-bottom:1px solid #ffffff0e; }
-.listRow:last-child { border-bottom-color:transparent; }
-.listRow:hover,.listRow[data-editing=true] { border-radius:7px; background:#ffffff06; }
+.listRow { display:flex; align-items:center; min-height:42px; min-width:0; gap:5px; padding:4px 5px 4px 8px; border-radius:7px; }
+.listRow:hover,.listRow:focus-within,.listRow[data-editing=true] { background:#ffffff08; }
 .noteRow,.listRow textarea { flex:1; min-width:0; padding:7px 3px; text-align:left; font-size:13px; line-height:18px; color:#d9e0f2; border-radius:4px; }
 .noteRow { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
 .listRow textarea { field-sizing:content; min-height:32px; max-height:min(190px,32dvh); resize:none; color:#edf0fa; }
 .listRow textarea::placeholder { color:#8d9ab8; }
 .listRow textarea:focus { outline:none; }
 .rowAction,.trash { display:grid; place-items:center; width:32px; height:32px; flex:none; border-radius:7px; color:#9aa7c2; cursor:pointer; }
-@media(hover:hover) {
-  .rowAction { opacity:0; }
-  .listRow:hover .rowAction,.listRow:focus-within .rowAction { opacity:1; }
+.rowTools { display:flex; gap:2px; flex:none; }
+.rowAction[data-pinned=true] { color:#b0bddb; }
+@media(hover:hover) and (pointer:fine) {
+  .rowAction:not([data-pinned=true]) { opacity:0; }
+  .listRow:hover .rowAction:not([data-pinned=true]),.listRow:focus-within .rowAction:not([data-pinned=true]) { opacity:1; }
 }
-.rowAction:hover,.trash { color:#ffb1b1; background:#f8717112; }
+.rowAction:hover { background:#ffffff0b; color:#e4ecff; }
+.deleteAction:hover,.trash { color:#ffb1b1; background:#f8717112; }
 .trash:hover { background:#f8717124; }
 .confirmLabel { flex:1; align-self:center; font-size:13px; color:#e6d3db; }
 .listRow .actions { gap:2px; }
