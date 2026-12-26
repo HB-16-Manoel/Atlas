@@ -1,0 +1,53 @@
+
+.eyebrow { color:#aab3c9; font-size:11px; font-weight:500; text-transform:uppercase; letter-spacing:.14em; }
+.homeCard { display:flex; flex-direction:column; }
+.homeCard .cardHead { min-height:32px; }
+.emptyBody { display:flex; align-items:center; min-height:83px; flex:1; padding-block:6px; }
+.emptyStatus { font-size:13px; color:#a3aec9; }
+.emptyAction { display:flex; align-items:center; gap:9px; width:100%; min-height:44px; padding:9px 12px; border:1px solid #ffffff13; border-radius:8px; background:#ffffff04; color:#bec9e1; font-size:13px; text-align:left; cursor:pointer; transition:background 150ms ease,border-color 150ms ease,color 150ms ease; }
+.emptyAction svg { color:#95a9dc; flex:none; }
+.emptyAction:hover { background:#5b7cff0d; border-color:#7892ff45; color:#eef2ff; }
+.cardHead,.panelHead,.actions { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.icon { display:grid; place-items:center; width:32px; height:32px; flex:none; border-radius:8px; border:1px solid #ffffff19; color:#bec9e5; font-size:19px; line-height:1; cursor:pointer; }
+.icon:hover { background:#ffffff0b; color:#f1f3fc; }
+.empty { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-top:12px; color:#a3aec9; font-size:13px; }
+.textButton { color:#aebeff; padding:4px 3px; cursor:pointer; }
+.textButton:hover { color:#d5deff; }
+.previews { display:grid; margin-top:5px; }
+.previews button { display:block; min-width:0; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; padding:6px 0; color:#d4dcef; font-size:13px; cursor:pointer; }
+.previews button + button { border-top:1px solid #ffffff0e; }
+.previews button:hover { color:#b6c8ff; }
+.viewAll { display:flex; align-items:center; gap:4px; margin-top:4px; padding:4px 0; color:#aab8d7; font-size:12px; cursor:pointer; }
+.viewAll svg { width:13px; height:13px; }
+.viewAll:hover { color:#e4ecff; }
+.cardStatus { color:#f8adad; margin-top:5px; font-size:12px; }
+.dialog { position:fixed; inset:0; margin:auto; width:min(510px,calc(100vw - 32px)); max-width:none; max-height:calc(100dvh - 32px); background:none; color:#e9edf8; overflow:visible; }
+.dialog::backdrop { background:#070a15a8; backdrop-filter:blur(4px); opacity:0; transition:opacity 200ms ease; }
+.dialog[data-expanded]::backdrop { opacity:1; }
+.panel { display:flex; flex-direction:column; max-height:calc(100dvh - 32px); overflow:auto; background:#151926; border:1px solid #ffffff25; border-radius:17px; box-shadow:0 20px 70px #0007; }
+.panelHead { padding:12px 14px 10px 17px; border-bottom:1px solid #ffffff13; }
+.panelHead h2 { font-size:16px; font-weight:600; }
+.panelHead .actions { gap:3px; }
+.panelHead .icon,.listRow .icon { border-color:transparent; }
+.noteList { max-height:min(350px,60dvh); overflow:auto; padding:4px 8px; overscroll-behavior:contain; }
+.noteList p { padding:8px; color:#9daac7; font-size:13px; }
+.listRow { display:flex; align-items:flex-start; min-height:42px; min-width:0; gap:5px; padding:4px 5px 4px 8px; border-bottom:1px solid #ffffff0e; }
+.listRow:last-child { border-bottom-color:transparent; }
+.listRow:hover,.listRow[data-editing=true] { border-radius:7px; background:#ffffff06; }
+.noteRow,.listRow textarea { flex:1; min-width:0; padding:7px 3px; text-align:left; font-size:13px; line-height:18px; color:#d9e0f2; border-radius:4px; }
+.noteRow { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; cursor:pointer; }
+.listRow textarea { field-sizing:content; min-height:32px; max-height:min(190px,32dvh); resize:none; color:#edf0fa; }
+.listRow textarea::placeholder { color:#8d9ab8; }
+.listRow textarea:focus { outline:none; }
+.rowAction,.trash { display:grid; place-items:center; width:32px; height:32px; flex:none; border-radius:7px; color:#9aa7c2; cursor:pointer; }
+@media(hover:hover) {
+  .rowAction { opacity:0; }
+  .listRow:hover .rowAction,.listRow:focus-within .rowAction { opacity:1; }
+}
+.rowAction:hover,.trash { color:#ffb1b1; background:#f8717112; }
+.trash:hover { background:#f8717124; }
+.confirmLabel { flex:1; align-self:center; font-size:13px; color:#e6d3db; }
+.listRow .actions { gap:2px; }
+.panelStatus { padding:8px 16px 0; color:#ffb5b5; font-size:12px; }
+.emptyAction:focus-visible,.cardHead button:focus-visible,.viewAll:focus-visible,.previews button:focus-visible,.dialog button:focus-visible { outline:2px solid #8da7ff; outline-offset:2px; }
+@media(prefers-reduced-motion:reduce) { .dialog::backdrop { transition:none; } }

@@ -15,7 +15,7 @@ import type {
 } from "./Journal";
 
 import {
-  calculateDailyScore,
+  scoreForDate,
 } from "../lib/dailyScore";
 
 import {
@@ -184,20 +184,8 @@ function getDayStatus(
         isHabitCompleted(habit, dateKey)
     ).length;
 
-  const completed =
-    completedTasks +
-    completedHabits;
-
-  return {
-    planned:
-      true,
-
-    onTrack:
-      completed /
-        planned >=
-      0.8,
-    madeProgress: completed > 0,
-  };
+  const {score} = scoreForDate(dateKey,completedTasks,dayTasks.length,activeHabits);
+  return {planned:score!==null,onTrack:(score??0)>=80,madeProgress:completedTasks+completedHabits>0};
 }
 
 /* ============================================================
@@ -377,13 +365,7 @@ export default function Home({
         )
       : null;
 
-  const dailyScore =
-    calculateDailyScore(
-      completedTasks,
-      todayTasks.length,
-      completedHabits,
-      activeHabits.length
-    );
+  const {score:dailyScore,hydrationBonus} = scoreForDate(todayKey,completedTasks,todayTasks.length,activeHabits);
 
   /* ============================================================
    * GREETING
@@ -621,6 +603,7 @@ export default function Home({
                 / 100
               </p>
             )}
+            {hydrationBonus > 0 && <span className="ml-3 text-xs text-[#a2b6ff]">+{hydrationBonus} hydration</span>}
           </div>
 
           <div className="mt-4 grid grid-cols-2 gap-2.5 xl:mt-auto xl:gap-3 xl:pt-5">

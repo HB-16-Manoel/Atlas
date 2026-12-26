@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type ReactNode } from "react";
 import type { Habit } from "./Planning";
 import { amountOnDate, completionThreshold, editHabitRule, formatAmount, habitCompleted, habitScheduled, latestHabitRule, ruleForDate, validHabitRule, type HabitRule } from "../lib/habitTracking";
+import { hydrationBonusFrom } from "../lib/dailyScore";
 import { mondayFirstWeekdays } from "../lib/calendarWeek";
 import css from "./habitTracking.module.css";
 
@@ -39,6 +40,14 @@ export function HabitOptions({value,onChange,expanded=false,actions}:{
         <label className={css.field}>Daily target (mL)<input type="number" min="100" max="100000" step="1" value={value.targetMl||""}
           onChange={e=>onChange({...value,targetMl:Number(e.target.value)})}/></label>
 
+        <div>
+          <button type="button" className={css.toggle} role="switch" aria-checked={value.hydrationBonus===true}
+            onClick={()=>onChange({...value,hydrationBonus:!value.hydrationBonus})}>
+            Hydration bonus <span className={css.switchTrack} aria-hidden="true"/>
+          </button>
+          <p>Log your full target to earn half a completion toward Daily Score.</p>
+        </div>
+
         <fieldset><legend>Saved amounts</legend>
           {value.quickAmounts.map((quick,i)=><div className={css.quickEdit} key={i}>
             <input aria-label={"Quick amount label "+(i+1)} placeholder="Bottle" maxLength={40} value={quick.label}
@@ -67,7 +76,7 @@ export function HabitSettings({habit,today,update}:{habit:Habit;today:string;upd
       <form onSubmit={e=>{e.preventDefault();if(!name.trim() || !validHabitRule(rule)){setError("Choose at least one day and positive whole mL amounts. Target must be 100–100,000 mL.");return;}
         update(h=>({...h,name:name.trim(),trackingRules:editHabitRule(h,rule,today)}));dialog.current?.close();}}>
         <header><h2>{habit.name}</h2><button type="button" aria-label="Close habit options" onClick={()=>dialog.current?.close()}>×</button></header>
-        <p>Target and repeat-day changes apply tomorrow, or from the habit’s start date if later. Saved amounts are available immediately.</p>
+        <p>Target, repeat-day and bonus changes apply tomorrow, or from the habit’s start date if later. Saved amounts are available immediately.</p>
         <label className={css.field}>Name<input aria-label="Habit name" value={name} maxLength={200} onChange={e=>setName(e.target.value)}/></label>
         <HabitOptions value={rule} onChange={setRule} expanded/>
         {error && <p role="alert">{error}</p>}
@@ -144,7 +153,10 @@ export function AmountHabitRow({habit,date,today,update,onRequestDelete,alignPla
       {(alignPlanning || onRequestDelete) && <HabitDeleteButton name={habit.name} onClick={onRequestDelete}/>}
     </div>
     {open && <div id={id} className={css.logger}>
-      {canLog && <p>Counts as complete at {formatAmount(completionThreshold(target))}</p>}
+      {canLog && <p>
+        Check-in at {formatAmount(completionThreshold(target))}
+        {date >= hydrationBonusFrom && rule.hydrationBonus && ` · Daily Score bonus at ${formatAmount(target)}`}
+      </p>}
       {canLog && <div className={css.actions}>
         {quickAmounts.map((q,i)=><button key={i} disabled={edit!==null} onClick={()=>log(q.amountMl)}>+{formatAmount(q.amountMl)}{q.label?" "+q.label:""}</button>)}
         <button onClick={()=>{setCustom(true);setEdit(null);setAmount("")}}>Custom amount</button>

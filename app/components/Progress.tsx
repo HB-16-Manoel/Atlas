@@ -9,8 +9,8 @@ import css from "./progress.module.css";
 
 const rangeDate = new Intl.DateTimeFormat("en-US", {month:"short",day:"numeric",year:"numeric"});
 
-function ScoreChart({todayKey,todayScore,tasks,habits}: {
-  todayKey:string; todayScore:Day["score"]; tasks:Task[]; habits:Habit[];
+function ScoreChart({todayKey,todayScore,todayBonus,tasks,habits}: {
+  todayKey:string; todayScore:Day["score"]; todayBonus:number; tasks:Task[]; habits:Habit[];
 }) {
   const [period, choose] = useState<Period>("Week");
   const [page, setPage] = useState(0);
@@ -41,6 +41,7 @@ function ScoreChart({todayKey,todayScore,tasks,habits}: {
         <div className={css.score}>
           <strong>{(page ? rangeAverage : todayScore) ?? "—"}</strong>
           <span>{page ? "Range average" : "Today’s score"}</span>
+          {!page && todayBonus > 0 && <span>+{todayBonus} hydration</span>}
           {page > 0 && <button type="button" className={css.chartLatest} onClick={()=>showPage(0)}>Latest</button>}
         </div>
       </div>
@@ -118,7 +119,7 @@ export default function Progress({tasks,habits,toggleTask,toggleHabit}:{
   const duration = (n:number) => n+" "+(n===1?"day":"days");
   return <div className={css.page} data-progress-scroll>
     <h1>Progress</h1>
-    <ScoreChart todayKey={key} todayScore={days.at(-1)?.score??null} tasks={tasks} habits={habits}/>
+    <ScoreChart todayKey={key} todayScore={days.at(-1)?.score??null} todayBonus={days.at(-1)?.hydrationBonus??0} tasks={tasks} habits={habits}/>
     <div className={css.columns}>
       <Goals tasks={tasks} habits={habits} today={key} toggleTask={toggleTask} toggleHabit={toggleHabit}/>
       <section className={css.card} aria-label="Weekly completion">

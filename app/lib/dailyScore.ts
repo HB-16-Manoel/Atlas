@@ -1,3 +1,5 @@
+import { amountOnDate, habitCompleted, habitScheduled, ruleForDate, type TrackedHabit } from "./habitTracking.ts";
+
 export function calculateDailyScore(
   taskCompleted: number,
   taskTotal: number,
@@ -15,4 +17,29 @@ export function calculateDailyScore(
   return completed === planned
     ? 100
     : Math.min(99, Math.round((completed / planned) * 100));
+}
+
+// Keep historical scores intact. Set this to the actual rollout date before production.
+export const hydrationBonusFrom = process.env.NEXT_PUBLIC_HYDRATION_BONUS_FROM ?? "2026-12-26";
+
+export function scoreForDate(date: string, taskCompleted: number, taskTotal: number, habits: TrackedHabit[]) {
+  let plannedHabits = 0;
+  let completedHabits = 0;
+  let fullHydration = false;
+  for (const habit of habits) {
+    if (!habitScheduled(habit,date)) continue;
+    const rule = ruleForDate(habit,date);
+    if (date >= hydrationBonusFrom && rule.targetMl !== null) {
+      if (rule.hydrationBonus === true && amountOnDate(habit,date) >= rule.targetMl) fullHydration = true;
+      continue;
+    }
+    plannedHabits++;
+    if (habitCompleted(habit,date)) completedHabits++;
+  }
+  const base = calculateDailyScore(taskCompleted,taskTotal,completedHabits,plannedHabits);
+  const planned = taskTotal + plannedHabits;
+  if (!fullHydration || base === null || base === 100) return {score:base, hydrationBonus:0};
+  const completed = Math.min(taskTotal, Math.max(0,taskCompleted)) + completedHabits;
+  const score = Math.round(100 * (completed + 0.5) / planned);
+  return {score, hydrationBonus:score-base};
 }

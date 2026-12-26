@@ -1,6 +1,7 @@
 export type HabitRule = {
   effectiveFrom: string;
   targetMl: number | null;
+  hydrationBonus?: boolean;
   repeatDays: number[];
   quickAmounts: { label: string; amountMl: number }[];
 };

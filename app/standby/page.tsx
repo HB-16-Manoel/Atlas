@@ -12,7 +12,7 @@ import { useSettingsTarget } from "../components/SettingsTarget";
 import Settings from "../components/Settings";
 import type { Task } from "../components/Planning";
 import { useAtlasData } from "../hooks/useAtlasData";
-import { calculateDailyScore } from "../lib/dailyScore";
+import { scoreForDate } from "../lib/dailyScore";
 import { getUpcomingEvents, localDateKey } from "../lib/upcomingEvents";
 import { activeSession, displayTime, parseMinutes, phaseMessage, duration, elapsedAt, initialTimer, recover, toggleTimer, type Mode, type Timer } from "./timer";
 import styles from "./standby.module.css";
@@ -514,8 +514,7 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
     Number(a.completed) - Number(b.completed) || a.order - b.order) : [];
   const habits = ready ? data.habits.filter((habit) => habitScheduled(habit, todayKey)).sort((a, b) => a.order - b.order) : [];
   const events = ready ? getUpcomingEvents(data.events, now, new Date(now.getTime() - 15 * 60000)) : [];
-  const score = calculateDailyScore(tasks.filter((task) => task.completed).length, tasks.length,
-    habits.filter((habit) => isHabitCompleted(habit, todayKey)).length, habits.length);
+  const {score,hydrationBonus} = scoreForDate(todayKey,tasks.filter(task=>task.completed).length,tasks.length,habits);
 
   const [requested,setRequested]=useState("");
   const expanded = useRef<HTMLDialogElement>(null);
@@ -582,7 +581,7 @@ function AccountWorkspace({ accountId }: { accountId: string }) {
               {!!score && <path d="M24 134 A89 89 0 1 1 196 134" pathLength="100" stroke="#668bff" strokeDasharray={score+" 100"}/>}
               {score!==null && <circle cx="24" cy="134" r="6" fill="white" stroke="#668bff" strokeWidth="3" transform={`rotate(${score*2.098} 110 111.087)`}/>}
             </svg>
-            <div>Daily Score<br/><strong>{score??"—"}</strong> / 100</div>
+            <div>Daily Score<br/><strong>{score??"—"}</strong>{score!==null && " / 100"}{hydrationBonus>0 && <small> · +{hydrationBonus} hydration</small>}</div>
             {score!==null && <progress className="sr-only" max={100} value={score} aria-label="Daily Score"/>}
           </div>
         </div>

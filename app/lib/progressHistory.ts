@@ -1,6 +1,6 @@
 import { daysSinceMonday } from "./calendarWeek.ts";
 import { habitScheduled, habitCompleted } from "./habitTracking.ts";
-import { calculateDailyScore } from "./dailyScore.ts";
+import { scoreForDate } from "./dailyScore.ts";
 import type { Task, Habit } from "../components/Planning";
 
 export const periods = { Week: "Last 7 days", Month: "Last 30 days", "12 weeks": "Last 12 weeks", Year: "Calendar year" };
@@ -49,10 +49,10 @@ export function historyFor(today: Date, tasks: Task[], habits: Habit[], start = 
     const active = habits.filter(habit => habitScheduled(habit,key));
     const done = scheduled.filter(t => t.completed).length;
     const logged = active.filter(habit => habitCompleted(habit,key)).length;
-    const score = calculateDailyScore(done, scheduled.length, logged, active.length);
+    const {score,hydrationBonus} = scoreForDate(key,done,scheduled.length,active);
     days.push({
       key, date: new Date(cursor), done, scheduled: scheduled.length, logged, active: active.length,
-      score, strong: score !== null && score >= 80,
+      score, hydrationBonus, strong: score !== null && score >= 80,
     });
   }
   return days;

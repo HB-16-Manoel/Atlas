@@ -82,8 +82,8 @@ function habitShape(habit: Habit) {
     order: habit.order,
     createdAt: habit.createdAt,
     completedDates: [...habit.completedDates].sort(),
-    trackingRules: (habit.trackingRules ?? []).map(({effectiveFrom, targetMl, repeatDays, quickAmounts}) => ({
-      effectiveFrom, targetMl, repeatDays,
+    trackingRules: (habit.trackingRules ?? []).map(({effectiveFrom, targetMl, repeatDays, quickAmounts, hydrationBonus}) => ({
+      effectiveFrom, targetMl, repeatDays, hydrationBonus: hydrationBonus === true,
       quickAmounts: quickAmounts.map(({label, amountMl}) => ({label, amountMl})),
     })),
     drinks: (habit.drinks ?? []).map(({id, date, amountMl, recordedAt}) => ({id, date, amountMl, recordedAt})),

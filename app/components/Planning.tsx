@@ -18,7 +18,7 @@ import { useLocalDay } from "../hooks/useLocalDay";
 import { flushSync } from "react-dom";
 
 import { getUpcomingEvents } from "../lib/upcomingEvents";
-import { calculateDailyScore } from "../lib/dailyScore";
+import { scoreForDate } from "../lib/dailyScore";
 
 /* ============================================================
  * TYPES
@@ -840,15 +840,8 @@ export default function Planning({
         habitCompleted(habit, selectedDateKey)
     ).length;
 
-  const dailyScore =
-    selectedDate > today
-      ? null
-      : calculateDailyScore(
-          visualTaskCompletedCount,
-          selectedTasks.length,
-          completedHabitsCount,
-          scheduledHabits.length
-        );
+  const {score:dailyScore,hydrationBonus} = isFutureHabitDate ? {score:null,hydrationBonus:0}
+    : scoreForDate(selectedDateKey,visualTaskCompletedCount,selectedTasks.length,scheduledHabits);
 
   const allHabitsComplete =
     scheduledHabits.length >
@@ -7284,8 +7277,8 @@ export default function Planning({
                   {dailyScore ?? "—"}
                 </span>
 
-                <span className="mb-1.5 text-xs text-white/25">
-                  Daily Score
+                <span className={`mb-1.5 text-xs ${hydrationBonus > 0 ? "text-[#a2b6ff]" : "text-white/25"}`}>
+                  {hydrationBonus > 0 ? `+${hydrationBonus} hydration` : "Daily Score"}
                 </span>
               </div>
             </div>

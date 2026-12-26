@@ -16,7 +16,7 @@ import type {
   Task,
 } from "./Planning";
 
-import { calculateDailyScore } from "../lib/dailyScore";
+import { scoreForDate } from "../lib/dailyScore";
 
 /* ============================================================
  * TYPES
@@ -296,13 +296,7 @@ export default function Journal({
         isHabitCompleted(habit, selectedDate)
     ).length;
 
-  const dailyScore =
-    calculateDailyScore(
-      completedTasks,
-      dayTasks.length,
-      completedHabits,
-      activeHabits.length
-    );
+  const {score:dailyScore,hydrationBonus} = scoreForDate(selectedDate,completedTasks,dayTasks.length,activeHabits);
 
   const totalPlanned =
     dayTasks.length +
@@ -986,7 +980,7 @@ export default function Journal({
                 </p>
 
                 <p className="mt-1 text-xl font-semibold tracking-[-0.03em] text-white/85">
-                  {dailyScore ?? "—"}
+                  {dailyScore ?? "—"}{hydrationBonus > 0 && <span className="ml-2 text-xs text-[#a2b6ff]">+{hydrationBonus} hydration</span>}
                 </p>
               </div>
 
@@ -1920,6 +1914,7 @@ export default function Journal({
                       dailyScore ??
                       "—"
                     }
+                    {hydrationBonus > 0 && <span className="ml-2 text-xs text-[#a2b6ff]">+{hydrationBonus} hydration</span>}
                   </span>
 
                   {dailyScore !==

@@ -1000,7 +1000,9 @@ try {
   const priorTasks=tables.tasks.filter(t=>!t.deleted_at&&t.task_date===priorKey);
   const priorHabits=tables.habits.filter(h=>!h.deleted_at&&h.id!==savedWater.id&&h.started_on<=priorKey);
   const priorDone=priorTasks.filter(t=>t.completed_at).length+priorHabits.filter(h=>tables.habit_completions.some(c=>c.habit_id===h.id&&!c.deleted_at&&c.completion_date===priorKey)).length;
-  const priorTotal=priorTasks.length+priorHabits.length+1;
+  const legacyHydration=priorKey < (process.env.NEXT_PUBLIC_HYDRATION_BONUS_FROM ?? "2026-12-26");
+  const priorTotal=priorTasks.length+priorHabits.length+Number(legacyHydration);
+  const priorScore=(logged)=>priorTotal ? "Daily Score "+Math.round(100*(priorDone+Number(logged && legacyHydration))/priorTotal)+"/100" : "No plan";
 
   await page.reload();
   await page.getByRole("button",{name:"Planning",exact:true}).click();
@@ -1016,7 +1018,7 @@ try {
   await page.waitForTimeout(500);
   assert.equal(savedWater.drink_entries.filter(e=>e.date===priorKey).length,1);
   await page.getByRole("button",{name:"Progress",exact:true}).click();
-  await page.getByRole("button",{name:priorKey+" · Daily Score "+Math.round(100*(priorDone+1)/priorTotal)+"/100",exact:true}).waitFor();
+  await page.getByRole("button",{name:priorKey+" · "+priorScore(true),exact:true}).waitFor();
   await page.getByRole("button",{name:"Planning",exact:true}).click();
   if(new Date(today+"T12:00:00").getDay()===1)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
   await page.getByRole("button",{name:priorLabel,exact:true}).click();
@@ -1025,7 +1027,7 @@ try {
   await page.waitForTimeout(500);
   assert.equal(savedWater.drink_entries.filter(e=>e.date===priorKey).length,0);
   await page.getByRole("button",{name:"Progress",exact:true}).click();
-  await page.getByRole("button",{name:priorKey+" · Daily Score "+Math.round(100*priorDone/priorTotal)+"/100",exact:true}).waitFor();
+  await page.getByRole("button",{name:priorKey+" · "+priorScore(false),exact:true}).waitFor();
   console.log("PASS: past-date logging/removal, no past creation, Progress immediately recalculates both corrections");
 
   // Clear the cookie session before opening a fresh callback page. Reuse the

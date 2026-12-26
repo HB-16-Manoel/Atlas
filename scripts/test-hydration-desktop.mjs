@@ -61,6 +61,7 @@ const tables = {
   events: [],
   journal_entries: [],
   task_activity: [],
+  quick_notes: [],
   goals: [],
   goal_categories: [],
   goal_milestones: [],
@@ -233,6 +234,49 @@ try {
   console.log(
     "PASS: email/password login and authenticated data initialization",
   );
+  // Ordinary work remains the denominator even with a scored hydration target.
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  await page.getByRole("button",{name:"+ Add habit",exact:true}).click();
+  const bonusForm=page.getByPlaceholder("Add a habit").locator("..");
+  await page.getByPlaceholder("Add a habit").fill("Bonus water");
+  await bonusForm.getByText("More options",{exact:true}).click();
+  await bonusForm.getByRole("switch",{name:"Hydration tracker"}).click();
+  const toggle=bonusForm.getByRole("switch",{name:"Hydration bonus",exact:true});
+  assert.equal(await toggle.getAttribute("aria-checked"),"false");
+  await toggle.click();
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await toggle.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/hydration-bonus-switch.png"});
+  await page.getByRole("button",{name:"Add",exact:true}).click();
+  const bonusRow=page.getByRole("region",{name:"Bonus water amount tracking"});
+  await bonusRow.getByRole("button",{name:"Log",exact:true}).click();
+  const logAmount=async amount=>{
+    await bonusRow.getByRole("button",{name:"Custom amount",exact:true}).click();
+    await bonusRow.getByLabel("Amount (mL)",{exact:true}).fill(String(amount));
+    await bonusRow.getByRole("button",{name:"Log amount",exact:true}).click();
+  };
+  await logAmount(1000);
+  assert.equal(await page.getByText("+25 hydration",{exact:true}).count(),0);
+  await logAmount(1600);
+  await page.getByText("+25 hydration",{exact:true}).waitFor();
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/hydration-bonus-earned.png",fullPage:true});
+  for(let i=0;i<30 && !tables.habits.find(h=>h.name==="Bonus water")?.drink_entries?.length;i++)await pause(100);
+  await page.reload();
+  await page.getByText("+25 hydration",{exact:true}).waitFor();
+  await page.getByRole("button",{name:"Progress",exact:true}).click();
+  await page.getByRole("button",{name:today+" · Daily Score 25/100",exact:true}).waitFor();
+  await page.getByRole("button",{name:"Journal",exact:true}).click();
+  await page.getByText("+25 hydration",{exact:true}).filter({visible:true}).waitFor();
+  await page.goto(`${origin}/standby`);
+  await page.getByText(/\+25 hydration/).waitFor();
+  await page.goto(origin);
+  await page.getByRole("button",{name:"Planning",exact:true}).click();
+  await bonusRow.getByRole("button",{name:"Log",exact:true}).click();
+  await bonusRow.getByRole("button",{name:"Remove 1.6 L entry",exact:true}).click();
+  await page.getByText("+25 hydration",{exact:true}).waitFor({state:"hidden"});
+  await bonusRow.getByRole("button",{name:"Delete Bonus water",exact:true}).click();
+  const confirmBonus=page.getByText("Delete this habit?",{exact:true}).locator("../..");
+  await confirmBonus.getByRole("button",{name:"Delete",exact:true}).click();
+  await bonusRow.waitFor({state:"hidden"});
+  console.log("PASS: optional hydration bonus across Home, Planning, Progress, Journal and Standby; reload and removal");
   // Hydration uses the real UI and repository against this isolated API.
   const addHabitForm=page.getByPlaceholder("Add a habit").locator("..");
   await page.getByRole("button",{name:"Planning",exact:true}).click();
@@ -340,7 +384,9 @@ try {
   const priorTasks=tables.tasks.filter(t=>!t.deleted_at&&t.task_date===priorKey);
   const priorHabits=tables.habits.filter(h=>!h.deleted_at&&h.id!==savedWater.id&&h.started_on<=priorKey);
   const priorDone=priorTasks.filter(t=>t.completed_at).length+priorHabits.filter(h=>tables.habit_completions.some(c=>c.habit_id===h.id&&!c.deleted_at&&c.completion_date===priorKey)).length;
-  const priorTotal=priorTasks.length+priorHabits.length+1;
+  const legacyHydration=priorKey < (process.env.NEXT_PUBLIC_HYDRATION_BONUS_FROM ?? "2026-12-26");
+  const priorTotal=priorTasks.length+priorHabits.length+Number(legacyHydration);
+  const priorScore=(logged)=>priorTotal ? "Daily Score "+Math.round(100*(priorDone+Number(logged && legacyHydration))/priorTotal)+"/100" : "No plan";
 
   await page.reload();
   await page.getByRole("button",{name:"Planning",exact:true}).click();
@@ -356,7 +402,7 @@ try {
   await page.waitForTimeout(500);
   assert.equal(savedWater.drink_entries.filter(e=>e.date===priorKey).length,1);
   await page.getByRole("button",{name:"Progress",exact:true}).click();
-  await page.getByRole("button",{name:priorKey+" · Daily Score "+Math.round(100*(priorDone+1)/priorTotal)+"/100",exact:true}).waitFor();
+  await page.getByRole("button",{name:priorKey+" · "+priorScore(true),exact:true}).waitFor();
   await page.getByRole("button",{name:"Planning",exact:true}).click();
   if(new Date(today+"T12:00:00").getDay()===1)await page.getByRole("button",{name:"Previous week",exact:true}).filter({visible:true}).click();
   await page.getByRole("button",{name:priorLabel,exact:true}).click();
@@ -365,7 +411,7 @@ try {
   await page.waitForTimeout(500);
   assert.equal(savedWater.drink_entries.filter(e=>e.date===priorKey).length,0);
   await page.getByRole("button",{name:"Progress",exact:true}).click();
-  await page.getByRole("button",{name:priorKey+" · Daily Score "+Math.round(100*priorDone/priorTotal)+"/100",exact:true}).waitFor();
+  await page.getByRole("button",{name:priorKey+" · "+priorScore(false),exact:true}).waitFor();
   console.log("PASS: past-date logging/removal, no past creation, Progress immediately recalculates both corrections");
 
 

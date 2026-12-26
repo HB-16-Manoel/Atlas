@@ -9,7 +9,7 @@ import type {
 } from "../components/Journal";
 
 import {
-  calculateDailyScore,
+  scoreForDate,
 } from "./dailyScore";
 
 /* ============================================================
@@ -209,23 +209,12 @@ function getDaySnapshot(
     taskCompleted +
     habitCompleted;
 
-  const followThrough =
-    totalPlanned >
-    0
-      ? totalCompleted /
-        totalPlanned
-      : null;
+  const {score} = scoreForDate(dateKey,taskCompleted,dayTasks.length,activeHabits);
 
   return {
     dateKey,
 
-    score:
-      calculateDailyScore(
-        taskCompleted,
-        dayTasks.length,
-        habitCompleted,
-        activeHabits.length
-      ),
+    score,
 
     taskTotal:
       dayTasks.length,
@@ -242,10 +231,7 @@ function getDaySnapshot(
     totalCompleted,
 
     onTrack:
-      followThrough !==
-        null &&
-      followThrough >=
-        0.8,
+      (score??0)>=80,
   };
 }
 
