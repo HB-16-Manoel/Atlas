@@ -3,6 +3,7 @@ import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
 type Screen = ComponentType<{scope:string}>;
 export const screens: Record<string,{app:Screen;standby?:Screen}> = {
+  "2.7.0": { app: dynamic<{scope:string}>(() => import("@/app/_versions/snapshots/2.7.0/Atlas")), standby: dynamic<{scope:string}>(() => import("@/app/_versions/snapshots/2.7.0/Standby")) },
   "2.6.1": { app: dynamic<{scope:string}>(() => import("@/app/_versions/snapshots/2.6.1/Atlas")), standby: dynamic<{scope:string}>(() => import("@/app/_versions/snapshots/2.6.1/Standby")) },
   "2.6.0": { app: dynamic<{scope:string}>(() => import("@/app/_versions/snapshots/2.6.0/Atlas")), standby: dynamic<{scope:string}>(() => import("@/app/_versions/snapshots/2.6.0/Standby")) },
   "2.5.14": { app: dynamic<{scope:string}>(() => import("@/app/_versions/snapshots/2.5.14/Atlas")), standby: dynamic<{scope:string}>(() => import("@/app/_versions/snapshots/2.5.13/Standby")) },

@@ -2,8 +2,8 @@
 
 import { useId, useRef, useState, type ReactNode } from "react";
 import type { Habit } from "./Planning";
-import { amountOnDate, completionThreshold, editHabitRule, formatTrackedAmount, formatHabitProgress, habitTarget, validTrackedAmount, changeHabitExemption, habitExemption, habitPause, habitCompleted, habitRequired, latestHabitRule, ruleForDate, validHabitRule, type HabitRule } from "../lib/habitTracking";
-import { hydrationBonusFrom } from "../lib/dailyScore";
+import { amountOnDate, completionThreshold, editHabitRule, habitRuleTiming, formatTrackedAmount, formatHabitProgress, habitTarget, validTrackedAmount, changeHabitExemption, habitExemption, habitPause, habitCompleted, habitRequired, latestHabitRule, ruleForDate, validHabitRule, type HabitRule } from "../lib/habitTracking";
+import { hydrationBonusFrom, hydrationBonusUntil } from "../lib/dailyScore";
 import { mondayFirstWeekdays } from "../lib/calendarWeek";
 import css from "./habitTracking.module.css";
 
@@ -20,7 +20,8 @@ export function HabitOptions({value,onChange,insideModal=false,actions}:{
   const [open, setOpen] = useState(false);
   const hydration=value.targetMl!==null;
   const counting=habitTarget(value)!==null;
-  const step=hydration ? 1 : 0.001;
+  const step=hydration ? 1 : "any";
+  const minimum=hydration ? 1 : 0.001;
   const hydrationDraft=useRef<HabitRule | null>(null);
   const counterDraft=useRef<HabitRule | null>(null);
   function setTracking(mode: "standard"|"counter"|"hydration") {
@@ -49,7 +50,7 @@ export function HabitOptions({value,onChange,insideModal=false,actions}:{
       <div className={css.revealBody}><div className={css.fields}>
       {insideModal && <>
         <div className={css.repeatSettings}><span>Repeat days</span>{weekdays}</div>
-        <p>Changes to the schedule, target, or bonus take effect tomorrow or on the habit’s start date, whichever is later.</p>
+        <p>Repeat-day and target edits apply from tomorrow or the habit’s start date, whichever is later.</p>
       </>}
       <div className={css.counterModes}>
         <button type="button" className={`${css.toggle} ${css.counterToggle}`} role="switch" aria-checked={counting}
@@ -66,7 +67,7 @@ export function HabitOptions({value,onChange,insideModal=false,actions}:{
       {counting && <>
         <div className={css.counterFields}>
           <label className={css.field}>{hydration ? "Daily target (mL)" : "Daily target"}
-            <input type="number" min={hydration ? 100 : step} max="100000" step={step} value={habitTarget(value)||""}
+            <input type="number" inputMode={hydration ? "numeric" : "decimal"} min={hydration ? 100 : minimum} max="100000" step={step} value={habitTarget(value)||""}
               onChange={e=>{
                 const target=Number(e.target.value);
                 onChange(value.counter ? {...value,counter:{...value.counter,target}} : {...value,targetMl:target});
@@ -76,21 +77,17 @@ export function HabitOptions({value,onChange,insideModal=false,actions}:{
               onChange={e=>onChange({...value,counter:{target:value.counter!.target,unit:e.target.value}})}/></label>}
         </div>
 
-        {hydration && <div>
-          <button type="button" className={css.toggle} role="switch" aria-checked={value.hydrationBonus===true}
-            onClick={()=>onChange({...value,hydrationBonus:!value.hydrationBonus})}>
-            Hydration bonus <span className={css.switchTrack} aria-hidden="true"/>
-          </button>
-          <p>Log your full target to earn half a completion toward Daily Score.</p>
-        </div>}
-
-        <fieldset><legend>Saved amounts</legend>
-          {value.quickAmounts.map((quick,i)=><div className={css.quickEdit} data-hydration={hydration} key={i}>
-            <input aria-label={"Quick amount label "+(i+1)} placeholder={hydration ? "Bottle" : "Label (optional)"} maxLength={40} value={quick.label}
+        <fieldset className={css.savedAmounts} aria-label="Saved amounts">
+          <div className={css.savedHeading}>Saved amounts</div>
+          {value.quickAmounts.length>0 && <div className={`${css.quickEdit} ${css.quickHead}`} data-unit={hydration || Boolean(value.counter?.unit.trim())} data-hydration={hydration} aria-hidden="true">
+            <span>Label (optional)</span><span>Amount</span>
+          </div>}
+          {value.quickAmounts.map((quick,i)=><div className={css.quickEdit} data-unit={hydration || Boolean(value.counter?.unit.trim())} data-hydration={hydration} key={i}>
+            <input aria-label={"Quick amount label "+(i+1)} placeholder={hydration ? "Bottle" : "e.g. Chapter"} maxLength={40} value={quick.label}
               onChange={e=>onChange({...value,quickAmounts:value.quickAmounts.map((q,n)=>n===i?{...q,label:e.target.value}:q)})}/>
-            <input aria-label={(hydration ? "Quick amount mL " : "Quick amount ")+(i+1)} type="number" min={step} step={step} max="100000" value={quick.amountMl||""}
+            <input aria-label={(hydration ? "Quick amount mL " : "Quick amount ")+(i+1)} type="number" inputMode={hydration ? "numeric" : "decimal"} min={minimum} step={step} max="100000" value={quick.amountMl||""}
               onChange={e=>onChange({...value,quickAmounts:value.quickAmounts.map((q,n)=>n===i?{...q,amountMl:Number(e.target.value)}:q)})}/>
-            {hydration && <span>mL</span>}<button type="button" aria-label={"Remove quick amount "+(i+1)} onClick={()=>onChange({...value,quickAmounts:value.quickAmounts.filter((_,n)=>n!==i)})}>×</button>
+            {(hydration || Boolean(value.counter?.unit.trim())) && <span className={css.quickUnit} title={hydration ? "mL" : value.counter?.unit}>{hydration ? "mL" : value.counter?.unit}</span>}<button type="button" aria-label={"Remove quick amount "+(i+1)} onClick={()=>onChange({...value,quickAmounts:value.quickAmounts.filter((_,n)=>n!==i)})}>×</button>
           </div>)}
           {value.quickAmounts.length<8 && <button type="button" className={css.link} onClick={()=>onChange({...value,quickAmounts:[...value.quickAmounts,{label:hydration ? "Bottle" : "",amountMl:hydration ? 1200 : 1}]})}>+ Save a quick amount</button>}
         </fieldset>
@@ -128,6 +125,7 @@ export function HabitSettings({habit,today,update}:{habit:Habit;today:string;upd
   const [until,setUntil]=useState("");
   const state=habitExemption(habit,today);
   const started=habit.createdAt.slice(0,10)<=today;
+  const timing=habitRuleTiming(habit,rule,today);
   const tomorrow=new Date(today+"T12:00:00Z");
   tomorrow.setUTCDate(tomorrow.getUTCDate()+1);
   const minDate=tomorrow.toISOString().slice(0,10);
@@ -152,7 +150,7 @@ export function HabitSettings({habit,today,update}:{habit:Habit;today:string;upd
       }}>···</button>
     <dialog ref={dialog} className={css.dialog} aria-labelledby={titleId} onPointerDown={e=>e.stopPropagation()} onDoubleClick={e=>e.stopPropagation()}>
       <form noValidate onSubmit={e=>{e.preventDefault();if(!name.trim() || !validHabitRule(rule)){setError("Choose at least one day and enter valid target and quick amounts.");return;}
-        update(h=>({...h,name:name.trim(),trackingRules:editHabitRule(h,rule,today)}));dialog.current?.close();}}>
+        update(h=>({...h,name:name.trim(),trackingRules:editHabitRule(h,rule,today)}));dialog.current?.close();focusHabitOptions(habit.id);}}>
         <header><h2 id={titleId}>{habit.name}</h2><button type="button" aria-label="Close habit options" onClick={()=>dialog.current?.close()}>×</button></header>
         <label className={css.field}>Name<input aria-label="Habit name" value={name} maxLength={200} onChange={e=>setName(e.target.value)}/></label>
         <div className={css.exemptionActions}>
@@ -189,6 +187,10 @@ export function HabitSettings({habit,today,update}:{habit:Habit;today:string;upd
           </div>
         </div>
         <HabitOptions key={session} value={rule} onChange={setRule} insideModal/>
+        {timing.converting && <p className={css.conversionNote} role="status">
+          {timing.effectiveFrom===today ? "This habit type takes effect today."
+            : `${timing.hasRecords ? "Today’s records will stay as they are. " : ""}This habit type starts ${formatPauseDate(timing.effectiveFrom,today)}.`}
+        </p>}
         {error && <p role="alert">{error}</p>}
         <footer><button type="button" onClick={()=>dialog.current?.close()}>Cancel</button><button className={css.primary} type="submit">Save options</button></footer>
       </form>
@@ -252,7 +254,8 @@ export function AmountHabitRow({habit,date,today,update,onRequestDelete,alignPla
     : latest.counter && rule.counter && latest.counter.unit.trim()===rule.counter.unit.trim();
   const quickAmounts=sameUnits ? latest.quickAmounts : rule.quickAmounts;
   const formatted=(value:number)=>formatTrackedAmount(value,rule);
-  const step=hydration ? 1 : 0.001;
+  const step=hydration ? 1 : "any";
+  const minimum=hydration ? 1 : 0.001;
   const amountLabel=hydration ? " (mL)" : rule.counter?.unit ? " ("+rule.counter.unit+")" : "";
   const id=useId();
   const log=(n:number, entryId?:string)=>{
@@ -300,7 +303,7 @@ export function AmountHabitRow({habit,date,today,update,onRequestDelete,alignPla
     {open && <div id={id} className={css.logger}>
       {canLog && hydration && <p>
         Check-in at {formatted(completionThreshold(target))}
-        {date >= hydrationBonusFrom && rule.hydrationBonus && ` · Daily Score bonus at ${formatted(target)}`}
+        {date >= hydrationBonusFrom && date < hydrationBonusUntil && rule.hydrationBonus && ` · Daily Score bonus at ${formatted(target)}`}
       </p>}
       {canLog && <div className={css.actions}>
         {quickAmounts.map((q,i)=><button key={i} disabled={edit!==null} onClick={()=>log(q.amountMl)}>+{formatted(q.amountMl)}{q.label?" "+q.label:""}</button>)}
@@ -308,7 +311,7 @@ export function AmountHabitRow({habit,date,today,update,onRequestDelete,alignPla
       </div>}
       {!canLog && <p>{!scheduled?"No check-in scheduled.":"Logging opens on this date."}</p>}
       {custom && canLog && <form className={css.custom} onSubmit={e=>{e.preventDefault();log(Number(amount),edit??undefined)}}>
-        <label>{(edit?"Correct amount":"Amount")+amountLabel}<input autoFocus type="number" min={step} max="100000" step={step} required value={amount} onChange={e=>setAmount(e.target.value)}/></label>
+        <label>{(edit?"Correct amount":"Amount")+amountLabel}<input autoFocus type="number" inputMode={hydration ? "numeric" : "decimal"} min={minimum} max="100000" step={step} required value={amount} onChange={e=>setAmount(e.target.value)}/></label>
         <button className={css.primary} type="submit">{edit?"Save correction":"Log amount"}</button>
         <button type="button" onClick={()=>{setCustom(false);setEdit(null);setError("")}}>Cancel</button>
       </form>}

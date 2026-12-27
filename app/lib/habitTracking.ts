@@ -145,9 +145,39 @@ export function validHabitRule(rule: HabitRule) {
     && (!rule.counter || (rule.targetMl===null && validTrackedAmount(rule.counter.target,false) && rule.counter.unit.length<=24))
     && rule.quickAmounts.length<=8 && rule.quickAmounts.every(q=>validTrackedAmount(q.amountMl,!rule.counter)&&q.label.length<=40);
 }
-// Calendar rules take effect tomorrow; historical targets and schedules remain intact.
-export function editHabitRule(habit: TrackedHabit, rule: HabitRule, today: string): HabitRule[] {
-  const next = new Date(today+"T12:00:00Z"); next.setUTCDate(next.getUTCDate()+1);
-  const effectiveFrom = next.toISOString().slice(0,10) > habit.createdAt.slice(0,10) ? next.toISOString().slice(0,10) : habit.createdAt.slice(0,10);
-  return [...(habit.trackingRules??[]).filter(r=>r.effectiveFrom<effectiveFrom), {...rule,effectiveFrom}];
+function habitType(rule: HabitRule) {
+  return rule.targetMl !== null ? "hydration" : rule.counter ? "counter" : "standard";
+}
+
+type EditableHabit = TrackedHabit & {completionMeta?: Record<string, unknown>};
+
+export function habitRuleTiming(habit: EditableHabit, rule: HabitRule, today: string) {
+  const next = new Date(today+"T12:00:00Z");
+  next.setUTCDate(next.getUTCDate()+1);
+  const tomorrow=next.toISOString().slice(0,10);
+  const start=habit.createdAt.slice(0,10);
+  const current=ruleForDate(habit,today);
+  const converting=habitType(current)!==habitType(rule);
+  const hasRecords=habit.completedDates.includes(today) || Boolean(habit.completionMeta?.[today])
+    || (habit.drinks ?? []).some(entry=>entry.date===today);
+  return {current, converting, hasRecords, effectiveFrom:start>today ? start : converting && !hasRecords ? today : tomorrow, tomorrow};
+}
+
+export function editHabitRule(habit: EditableHabit, rule: HabitRule, today: string): HabitRule[] | undefined {
+  const latest=latestHabitRule(habit,today);
+  const {current,effectiveFrom,tomorrow}=habitRuleTiming(habit,rule,today);
+  const sameDays=(a:number[],b:number[])=>a.length===b.length && a.every(day=>b.includes(day));
+  if (!(latest.effectiveFrom>today && effectiveFrom===today) && latest.targetMl===rule.targetMl && latest.counter?.target===rule.counter?.target
+    && latest.counter?.unit===rule.counter?.unit && latest.hydrationBonus===rule.hydrationBonus
+    && sameDays(latest.repeatDays,rule.repeatDays) && latest.quickAmounts.length===rule.quickAmounts.length
+    && latest.quickAmounts.every((quick,i)=>quick.label===rule.quickAmounts[i].label && quick.amountMl===rule.quickAmounts[i].amountMl)) {
+    return habit.trackingRules;
+  }
+
+  const earlier=(habit.trackingRules ?? []).filter(r=>r.effectiveFrom<effectiveFrom);
+  // A conversion may start today. Repeat-day changes still start tomorrow.
+  if (effectiveFrom===today && !sameDays(current.repeatDays,rule.repeatDays)) {
+    return [...earlier,{...rule,effectiveFrom,repeatDays:current.repeatDays},{...rule,effectiveFrom:tomorrow}];
+  }
+  return [...earlier,{...rule,effectiveFrom}];
 }

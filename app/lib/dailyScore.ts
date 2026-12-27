@@ -22,6 +22,9 @@ export function calculateDailyScore(
 // Keep historical scores intact. Set this to the actual rollout date before production.
 export const hydrationBonusFrom = process.env.NEXT_PUBLIC_HYDRATION_BONUS_FROM ?? "2026-12-26";
 
+// Only dates in the original bonus window can earn this historical adjustment.
+export const hydrationBonusUntil = "2026-12-28";
+
 export function scoreForDate(date: string, taskCompleted: number, taskTotal: number, habits: TrackedHabit[]) {
   let plannedHabits = 0;
   let completedHabits = 0;
@@ -30,7 +33,7 @@ export function scoreForDate(date: string, taskCompleted: number, taskTotal: num
     if (!habitRequired(habit,date)) continue;
     const rule = ruleForDate(habit,date);
     if (date >= hydrationBonusFrom && rule.targetMl !== null) {
-      if (rule.hydrationBonus === true && amountOnDate(habit,date) >= rule.targetMl) fullHydration = true;
+      if (date < hydrationBonusUntil && rule.hydrationBonus === true && amountOnDate(habit,date) >= rule.targetMl) fullHydration = true;
       continue;
     }
     plannedHabits++;

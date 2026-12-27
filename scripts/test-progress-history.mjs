@@ -166,3 +166,28 @@ assert.deepEqual(scoreForDate(key(0),1,1,[pages]),{score:50,hydrationBonus:0});
 assert.deepEqual(scoreForDate(key(0),1,1,[withAction(pages,key(0),{kind:"skip"})]),{score:100,hydrationBonus:0});
 assert.equal(habitCompleted(withAction(pages,key(1),{kind:"pause",until:key(0)}),key(1)),false);
 console.log("PASS: fractional counter targets, historical rules, daily quantities, scoring and exemptions");
+
+const {editHabitRule,habitRuleTiming,ruleForDate}=await import("../app/lib/habitTracking.ts");
+const cRule={...pages.trackingRules[0],counter:{target:10,unit:"pages"}};
+const emptyToday={...sample,completedDates:[key(4)]};
+const freshConversion={...emptyToday,trackingRules:editHabitRule(emptyToday,cRule,key(0))};
+assert.equal(ruleForDate(freshConversion,key(0)).counter.target,10);
+assert.equal(ruleForDate(freshConversion,key(4)).counter,undefined);
+assert.equal(habitCompleted(freshConversion,key(4)),true);
+assert.equal(habitRuleTiming(sample,cRule,key(0)).effectiveFrom,"2026-12-16");
+assert.equal(habitRuleTiming({...emptyToday,completionMeta:{[key(0)]:{deletedAt:key(0)}}},cRule,key(0)).effectiveFrom,"2026-12-16");
+const oldWaterRule={...waterHab.trackingRules[0]};
+assert.equal(habitRuleTiming(waterHab,cRule,key(0)).effectiveFrom,"2026-12-16");
+const scheduleChange={...cRule,repeatDays:[4]};
+const combined={...emptyToday,trackingRules:editHabitRule(emptyToday,scheduleChange,key(0))};
+assert.equal(ruleForDate(combined,key(0)).repeatDays.length,7);
+assert.deepEqual(ruleForDate(combined,"2026-12-16").repeatDays,[4]);
+assert.equal(editHabitRule(combined,scheduleChange,key(0)),combined.trackingRules);
+const retiredWater={...waterHab,trackingRules:[oldWaterRule],drinks:[
+  {id:"a",date:"2026-12-27",amountMl:2600,recordedAt:"2026-12-27T12:00:00Z"},
+  {id:"b",date:"2026-12-28",amountMl:2600,recordedAt:"2026-12-28T12:00:00Z"},
+]};
+assert.deepEqual(scoreForDate("2026-12-27",0,1,[retiredWater]),{score:50,hydrationBonus:50});
+assert.deepEqual(scoreForDate("2026-12-28",0,1,[retiredWater]),{score:0,hydrationBonus:0});
+assert.equal(habitCompleted(retiredWater,"2026-12-28"),true);
+console.log("PASS: conversion timing, dated history, prior check-offs, retained rules, and hydration bonus sunset");
