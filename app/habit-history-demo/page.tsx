@@ -47,12 +47,14 @@ export default function HabitHistoryDemo() {
   const habits = useMemo(() => today ? sampleHabits(today) : [], [today]);
 
   return (
-    <main className={`${css.page} mx-auto w-full max-w-6xl px-4 py-8 sm:px-8`}>
-      <header>
-        <p className={css.eyebrow}>Atlas · Sample data</p>
-        <h1>Progress</h1>
-      </header>
-      {today && <HabitCalendar habits={habits} today={today}/>}
-    </main>
+    <div className="min-h-screen bg-[#11131d] text-[#eef1fa]">
+      <main className={`${css.page} mx-auto w-full max-w-6xl px-4 py-8 sm:px-8`}>
+        <header>
+          <p className={css.eyebrow}>Atlas · Sample data</p>
+          <h1>Progress</h1>
+        </header>
+        {today && <HabitCalendar habits={habits} today={today}/>}
+      </main>
+    </div>
   );
 }
