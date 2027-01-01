@@ -5,6 +5,7 @@ import type { Task, Habit } from "./Planning";
 import { historyFor, chartRange, trend, periods, streaks, insight, dayKey, type Day, type Period } from "../lib/progressHistory";
 import { daysSinceMonday } from "../lib/calendarWeek";
 import Goals from "./Goals";
+import HabitCalendar from "./HabitCalendar";
 import css from "./progress.module.css";
 
 const rangeDate = new Intl.DateTimeFormat("en-US", {month:"short",day:"numeric",year:"numeric"});
@@ -132,6 +133,7 @@ export default function Progress({tasks,habits,toggleTask,toggleHabit}:{
         </dl>
       </section>
     </div>
+    <HabitCalendar habits={habits} today={key}/>
     <section data-atlas-insight className={css.insight}>
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#5B7CFF]/15 bg-[#5B7CFF]/10 text-[#8EA4FF]">
               <svg

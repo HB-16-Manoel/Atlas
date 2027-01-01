@@ -4,7 +4,6 @@ import { habitRequired, habitExemption, habitCompleted as isHabitCompleted, rule
 
 import { useRef, useState } from "react";
 import GoalBrowser from "./GoalBrowser";
-import HabitCalendar from "./HabitCalendar";
 import { useAuth } from "./AuthProvider";
 import css from "./progress.module.css";
 import type { Habit, Task } from "./Planning";
@@ -442,7 +441,6 @@ function AccountGoals({
         />
       )}
     </div>
-    {current && <HabitCalendar key={current.id} habits={routines} today={today}/>}
     </>
   );
 

@@ -191,3 +191,14 @@ assert.deepEqual(scoreForDate("2026-12-27",0,1,[retiredWater]),{score:50,hydrati
 assert.deepEqual(scoreForDate("2026-12-28",0,1,[retiredWater]),{score:0,hydrationBonus:0});
 assert.equal(habitCompleted(retiredWater,"2026-12-28"),true);
 console.log("PASS: conversion timing, dated history, prior check-offs, retained rules, and hydration bonus sunset");
+
+const recentFixed=habitWindow("2026-12-15","2026-12-15",[],0,26,undefined,"2021-01-03");
+assert.equal(recentFixed.cells.length,182);
+assert.equal(recentFixed.cells.filter(cell=>cell.state==="Future").length,5);
+assert.equal(recentFixed.cells.find(cell=>cell.date==="2026-12-14").state,"Before start");
+assert.equal(habitWindow("2026-12-15","2026-12-15",[],0,10,undefined,"2026-12-15").cells.length,70);
+const before=habitWindow("2026-12-15","2026-12-15",[],26,26,undefined,"2021-01-03");
+assert.equal(before.back,26);
+assert.equal(before.cells.length,182);
+assert(before.cells.every(cell=>cell.state==="Before start"));
+console.log("PASS: fixed history dimensions, blank future, and navigation before habit creation");

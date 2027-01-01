@@ -827,10 +827,15 @@ try {
   assert.equal(tables.goals[0].target_date,"2028-03-12");
   assert.equal(tables.goals[1].target_date,null);
   assert.equal(tables.goals[1].horizon,"short");
-  const routines = page.getByRole("combobox",{name:"Linked habit",exact:true});
-  await routines.selectOption(secondHabit);
+  const selectHabit=async (target,name)=>{
+    await target.getByRole("button",{name:/ · Browse habits$/}).click();
+    await target.getByRole("dialog",{name:"Habit browser"}).getByRole("button",{name,exact:true}).click();
+  };
+  await selectHabit(page,"Second routine");
+  assert.equal(await calendar.locator("[data-weeks='26'] [data-state]").count(),182);
+  if(process.env.ATLAS_TEST_SCREENSHOTS) await calendar.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-history-recent.png"});
   const article = page.getByRole("article", {name:"Edited milestone outcome"});
-  await calendar.getByRole("button",{name:today+" · Not checked",exact:true}).waitFor();
+  await calendar.getByRole("button",{name:today+" · Missed",exact:true}).waitFor();
   // Compare both exempt states in the real Progress grid without changing the
   // main chart fixture or leaving the temporary data in the test store.
   const secondIndex=tables.habits.findIndex(row=>row.id===secondHabit);
@@ -841,14 +846,16 @@ try {
       exemptions:{skipped:[today],pauses:[{from:yesterday,until:today}]}};
     await gridTab.goto(origin);
     await gridTab.getByRole("button",{name:"Progress",exact:true}).click();
-    await gridTab.getByRole("combobox",{name:"Linked habit",exact:true}).selectOption(secondHabit);
+    await selectHabit(gridTab,"Second routine");
     const exemptHistory=gridTab.getByRole("region",{name:"Habit history"});
     const skippedCell=exemptHistory.getByRole("button",{name:today+" · Skipped",exact:true});
     const pausedCell=exemptHistory.getByRole("button",{name:yesterday+" · Paused",exact:true});
     assert.equal(await skippedCell.getAttribute("data-state"),"Exempt");
     assert.equal(await pausedCell.getAttribute("data-state"),"Exempt");
     await skippedCell.focus();
-    await exemptHistory.getByText(today+" · Skipped",{exact:true}).waitFor();
+    await gridTab.getByRole("tooltip").getByText(/Skipped/).waitFor();
+    await exemptHistory.getByRole("button",{name:"Calendar legend"}).click();
+    await skippedCell.focus();
     if(process.env.ATLAS_TEST_SCREENSHOTS) await exemptHistory.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-exempt-history.png"});
   } finally {
     tables.habits[secondIndex]=originalRoutine;
@@ -858,12 +865,12 @@ try {
 
   const percent = await article.getByRole("progressbar").getAttribute("aria-valuenow");
   await article.getByRole("checkbox",{name:/Second routine/}).check();
-  await calendar.getByRole("button",{name:today+" · Checked",exact:true}).waitFor();
+  await calendar.getByRole("button",{name:today+" · Completed",exact:true}).waitFor();
   assert.equal(await article.getByRole("progressbar").getAttribute("aria-valuenow"),percent);
   await article.getByRole("checkbox",{name:/Existing task/}).uncheck();
   assert.equal(await article.getByRole("progressbar").getAttribute("aria-valuenow"),percent);
-  await routines.selectOption(tables.habits[0].id);
-  await calendar.getByRole("button",{name:yesterday+" · Checked",exact:true}).waitFor();
+  await selectHabit(page,"Existing habit");
+  await calendar.getByRole("button",{name:yesterday+" · Completed",exact:true}).waitFor();
   await browse.tap();
   await chooser.getByText("Reading",{exact:true}).waitFor();
   await chooser.getByText("Uncategorized",{exact:true}).filter({visible:true}).waitFor();
@@ -872,7 +879,7 @@ try {
   await chooser.getByLabel("Search goals").fill("books");
   await chooser.getByRole("button",{name:/Read books/}).press("Enter");
   await measurable.waitFor();
-  assert.equal(await calendar.count(),0);
+  assert.equal(await calendar.count(),1);
   await browse.click();
   await chooser.getByText("Manage categories").click();
   page.once("dialog",d=>d.accept());
@@ -882,15 +889,15 @@ try {
   await chooser.getByRole("button",{name:/Edited milestone outcome/}).tap();
   await article.getByText(/Uncategorized · Long term/).waitFor();
   assert.equal(tables.goals[0].category_id,null);
-  const grid = calendar.getByRole("button",{name:/^\d{4}-\d{2}-\d{2} · (Checked|Before start|Not checked)$/});
-  assert((await grid.count())<=8);
-  assert.equal(await calendar.locator("output").count(),0);
+  const grid = calendar.getByRole("button",{name:/^\d{4}-\d{2}-\d{2} · (Completed|Before creation|Missed)$/});
+  assert.equal(await calendar.locator("[data-weeks='26'] [data-state]").count(),182);
+  assert.equal(await page.getByRole("tooltip").count(),0);
   await grid.last().focus();
   await page.keyboard.press("ArrowUp");
   assert(await grid.nth(-2).evaluate(el=>document.activeElement===el));
-  assert.match(await calendar.locator("output").innerText(),/Checked/);
+  assert.match(await page.getByRole("tooltip").innerText(),/Completed/);
   await page.keyboard.press("Escape");
-  assert.equal(await calendar.locator("output").count(),0);
+  assert.equal(await page.getByRole("tooltip").count(),0);
   const completion=page.getByRole("region",{name:"Weekly completion"});
   assert.equal(await completion.getByRole("progressbar").count(),2);
   assert.equal(await completion.getByRole("progressbar",{name:"Habits"}).getAttribute("aria-valuenow"),"100");
@@ -904,7 +911,9 @@ try {
       await chart.getByRole("button",{name:today+" · Daily Score 67/100"}).tap();
       assert.match(await chart.locator("output").innerText(),/67\/100/);
       await grid.last().tap();
-      assert.equal(await calendar.locator("output").innerText(),today+" · Checked");
+      assert.match(await page.getByRole("tooltip").innerText(),/Completed/);
+      assert.equal(await calendar.locator("[data-weeks='10'] [data-state]").count(),70);
+      if(width===390 && process.env.ATLAS_TEST_SCREENSHOTS) await calendar.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-history-mobile.png"});
       await page.keyboard.press("Escape");
       await page.evaluate(()=>window.scrollTo(0,0));
     }
@@ -937,7 +946,7 @@ try {
     assert.equal(await points.count(),name==="Week"?7:name==="Month"?30:name==="Year"?Number(today.slice(5,7)):12);
     await points.last().hover();
     assert.match(await chart.locator("output").innerText(),/67\/100/);
-    await points.first().tap();
+    await points.first().press("Enter");
     if(await points.count()>1) assert.match(await chart.locator("output").innerText(),/No plan/);
     await points.first().focus();
     await page.keyboard.press("ArrowRight");
@@ -960,11 +969,21 @@ try {
   await page.getByRole("button",{name:"Progress",exact:true}).click();
   await calendar.getByText("200 days",{exact:true}).first().waitFor();
   assert(requests.some(r=>r.table==="habit_completions" && r.params.offset==="1000"));
-  if(process.env.ATLAS_TEST_SCREENSHOTS) await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/long-grid.png",fullPage:true});
+  if(process.env.ATLAS_TEST_SCREENSHOTS) {
+    await page.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-history-desktop.png",fullPage:true});
+    await calendar.screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-history-long.png"});
+    await calendar.getByRole("button",{name:/ · Browse habits$/}).click();
+    await page.getByRole("dialog",{name:"Habit browser"}).screenshot({path:process.env.ATLAS_TEST_SCREENSHOTS+"/habit-history-picker.png"});
+    await page.keyboard.press("Escape");
+  }
   await calendar.getByRole("button",{name:"Earlier weeks"}).click();
-  await calendar.getByRole("button",{name:start+" · Checked"}).waitFor();
+  await calendar.getByRole("button",{name:start+" · Completed"}).waitFor();
+  const dates=await calendar.locator("[data-date]").evaluateAll(nodes=>nodes.map(node=>node.getAttribute("data-date")));
+  await selectHabit(page,"Second routine");
+  assert.deepEqual(await calendar.locator("[data-date]").evaluateAll(nodes=>nodes.map(node=>node.getAttribute("data-date"))),dates);
+  await selectHabit(page,"Existing habit");
   await calendar.getByRole("button",{name:"Latest",exact:true}).tap();
-  await calendar.getByRole("button",{name:today+" · Checked"}).waitFor();
+  await calendar.getByRole("button",{name:today+" · Completed"}).waitFor();
   const nav=chart.getByRole("group",{name:"Score history navigation"});
   const chartHeader=nav.locator("../../..");
   assert(await chartHeader.getByRole("button",{name:"Week",exact:true}).isVisible());
@@ -994,7 +1013,7 @@ try {
   const editedMilestoneCard = page.getByRole("article", { name: "Edited milestone outcome", exact: true });
   await editedMilestoneCard.locator("summary").filter({ hasText: "Details" }).click();
   await editedMilestoneCard.getByRole("button",{name:"Unlink Second routine"}).click();
-  await routines.waitFor({state:"hidden"});
+  await calendar.getByRole("button",{name:/ · Browse habits$/}).waitFor();
   await editedMilestoneCard.getByRole("button",{name:"Unlink Existing task"}).click();
   await editedMilestoneCard.getByRole("button",{name:"Unlink Existing task"}).waitFor({state:"hidden"});
   assert.equal(tables.goal_task_links.length,0);
