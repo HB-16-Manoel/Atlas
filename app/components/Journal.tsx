@@ -5,6 +5,7 @@ import { habitRequired, habitCompleted as isHabitCompleted } from "../lib/habitT
 
 import {
   useRef,
+  useSyncExternalStore,
   useState,
   type Dispatch,
   type PointerEvent as ReactPointerEvent,
@@ -153,6 +154,30 @@ function parseDateKey(
   );
 }
 
+function subscribeJournalCutoff(update: () => void) {
+  let timer: ReturnType<typeof setTimeout>;
+  function refresh() {
+    clearTimeout(timer);
+    const now = new Date();
+    const next = new Date(now);
+    next.setHours(now.getHours() < 1 ? 1 : 24, 0, 0, 0);
+    timer = setTimeout(refresh, Math.min(60_000, Math.max(1, next.getTime() - now.getTime())));
+    update();
+  }
+  refresh();
+  window.addEventListener("focus", refresh);
+  document.addEventListener("visibilitychange", refresh);
+  return () => {
+    clearTimeout(timer);
+    window.removeEventListener("focus", refresh);
+    document.removeEventListener("visibilitychange", refresh);
+  };
+}
+
+function journalGraceOpen() {
+  return new Date().getHours() < 1;
+}
+
 /* ============================================================
  * JOURNAL
  * ============================================================
@@ -226,6 +251,10 @@ export default function Journal({
   const isToday =
     selectedDate ===
     todayKey;
+
+  const graceOpen = useSyncExternalStore(subscribeJournalCutoff, journalGraceOpen, () => false);
+  const yesterdayKey = formatDateKey(addDays(today, -1));
+  const canEdit = isToday || (graceOpen && selectedDate === yesterdayKey);
 
   const selectedEntry =
     entries.find(
@@ -365,7 +394,8 @@ export default function Journal({
       >
   ) => {
     if (
-      !isToday
+      selectedDate !== formatDateKey(new Date()) &&
+      !(journalGraceOpen() && selectedDate === formatDateKey(addDays(new Date(), -1)))
     ) {
       return;
     }
@@ -1029,7 +1059,7 @@ export default function Journal({
             </div>
           </section>
 
-          {isToday ? (
+          {canEdit ? (
             <>
               <section className="pb-2.5 pt-3.5">
                 <div className="mb-2 flex items-center justify-between">
@@ -1536,7 +1566,7 @@ export default function Journal({
              * TODAY — EDITABLE
              * ================================================== */}
 
-            {isToday ? (
+            {canEdit ? (
               <div className="flex min-w-0 flex-col px-4 pb-4 md:min-h-0 md:flex-1 md:px-6 md:pb-5">
 
                 {/* ==================================================
