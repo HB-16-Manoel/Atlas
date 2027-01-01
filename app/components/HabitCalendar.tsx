@@ -34,25 +34,27 @@ export default function HabitCalendar({habits,today}:{habits:Habit[];today:strin
 
   return (
     <section aria-label="Habit history" className={`${css.card} ${history.card}`}>
-      <header className={history.heading}>
-        <h2 className={css.eyebrow}>Habit history</h2>
-        {habit && <div className={history.legendAnchor}>
-          <button type="button" className={history.info} aria-label="Calendar legend" aria-expanded={legend}
-            aria-controls={legendId} onClick={()=>setLegend(!legend)} onKeyDown={event=>{if(event.key==="Escape")setLegend(false)}}>
-            <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
-              <circle cx="8" cy="8" r="6"/><path d="M8 7.5v3.5M8 5.2v.6"/>
-            </svg>
+      <div className={history.layout}>
+        <header className={history.heading}>
+          <h2 className={css.eyebrow}>Habit history</h2>
+          {habit && <div className={history.legendAnchor}>
+            <button type="button" className={history.info} aria-label="Calendar legend" aria-expanded={legend}
+              aria-controls={legendId} onClick={()=>setLegend(!legend)} onKeyDown={event=>{if(event.key==="Escape")setLegend(false)}}>
+              <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" aria-hidden="true">
+                <circle cx="8" cy="8" r="6"/><path d="M8 7.5v3.5M8 5.2v.6"/>
+              </svg>
+            </button>
+            {legend && <div className={history.legend} id={legendId}>{legends.map(label=>
+              <span key={label}><i data-state={label} aria-hidden="true"/>{label}</span>)}</div>}
+          </div>}
+        </header>
+        {habit ? <Grid key={habit.id} habit={habit} today={today} oldest={oldest} offset={offset} move={move} picker={
+          <button type="button" className={css.goalPicker} aria-haspopup="dialog" aria-label={habit.name+" · Browse habits"}
+            onClick={()=>{search("");picker.current?.showModal()}}>
+            <span className={history.habitName}>{habit.name}</span><span className={css.pickerChevron} aria-hidden="true"/>
           </button>
-          {legend && <div className={history.legend} id={legendId}>{legends.map(label=>
-            <span key={label}><i data-state={label} aria-hidden="true"/>{label}</span>)}</div>}
-        </div>}
-      </header>
-      {habit ? <Grid key={habit.id} habit={habit} today={today} oldest={oldest} offset={offset} move={move} picker={
-        <button type="button" className={css.goalPicker} aria-haspopup="dialog" aria-label={habit.name+" · Browse habits"}
-          onClick={()=>{search("");picker.current?.showModal()}}>
-          <span className={history.habitName}>{habit.name}</span><span className={css.pickerChevron} aria-hidden="true"/>
-        </button>
-      }/> : <p className={history.empty}>Add a habit in Planning to see its history here.</p>}
+        }/> : <p className={history.empty}>Add a habit in Planning to see its history here.</p>}
+      </div>
       <dialog ref={picker} className={css.browser} aria-label="Habit browser"
         onClick={event=>{if(event.target===event.currentTarget)picker.current?.close()}}>
         <div>
